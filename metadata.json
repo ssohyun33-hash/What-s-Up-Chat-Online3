@@ -1,0 +1,9 @@
+{
+  "name": "What's Up Chat Online",
+  "description": "Real-time cross-platform community chat application with Firebase integration, emerald and slate themes, in-stream economy, and AI safety monitoring.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
