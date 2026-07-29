@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../store/auth';
+import { useApp } from '../context/AppContext';
+import { LanguageSelector } from './LanguageSelector';
 import { collection, query, orderBy, limit, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc, getDocs, where, updateDoc, deleteDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { ChatMessage, UserProfile, GroupChat, DirectChat } from '../types';
 import { cn, normalizeAndFilterProfanity } from '../lib/utils';
-import { Send, Smile, Paperclip, Check, Clock, Sun, Moon, Image as ImageIcon, Sparkles, ShieldCheck, X, Bot, Download, Trash2, Menu, MoreVertical, Reply, Users, UserPlus, Shield, ShieldAlert, UserCheck, Crown, UserMinus, Lock, LogOut, Vote, Maximize2, ExternalLink, Phone, Video, Bell, BellOff } from 'lucide-react';
+import { Send, Smile, Paperclip, Check, Clock, Sun, Moon, Image as ImageIcon, Sparkles, ShieldCheck, X, Bot, Download, Trash2, Menu, MoreVertical, Reply, Users, UserPlus, Shield, ShieldAlert, UserCheck, Crown, UserMinus, Lock, LogOut, Vote, Maximize2, ExternalLink, Phone, Video, Bell, BellOff, Compass, Megaphone, Globe } from 'lucide-react';
 import { format } from 'date-fns';
 import { CallManager, CallData } from './CallManager';
 
@@ -34,12 +36,49 @@ export function ChatWindow({
   onSelectPublic
 }: ChatWindowProps) {
   const { profile, updateProfileData } = useAuth();
+  const { showNotification, requestDesktopNotifs, desktopNotifPermission, t, language } = useApp();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [newMessage, setNewMessage] = useState('');
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [aiThinking, setAiThinking] = useState(false);
   const [purchasedStickers, setPurchasedStickers] = useState<{name: string, url: string}[]>([]);
+
+  // Translator Mode States
+  const [translations, setTranslations] = useState<Record<string, string>>({});
+  const [translatingIds, setTranslatingIds] = useState<Record<string, boolean>>({});
+  const [isAutoTranslate, setIsAutoTranslate] = useState(false);
+
+  const handleTranslateMessage = async (msgId: string, text: string) => {
+    if (!text || translatingIds[msgId]) return;
+    setTranslatingIds(prev => ({ ...prev, [msgId]: true }));
+    try {
+      const targetLangName = language === 'ko' ? 'Korean' 
+        : language === 'es' ? 'Spanish' 
+        : language === 'ja' ? 'Japanese' 
+        : language === 'zh' ? 'Chinese' 
+        : language === 'fr' ? 'French' 
+        : 'English';
+
+      const res = await fetch('/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text,
+          targetLang: targetLangName
+        })
+      });
+      const data = await res.json();
+      if (data.translatedText) {
+        setTranslations(prev => ({ ...prev, [msgId]: data.translatedText }));
+      }
+    } catch (err) {
+      console.error('Translation failed:', err);
+      showNotification('Translation Error', 'Failed to translate message.', 'error');
+    } finally {
+      setTranslatingIds(prev => ({ ...prev, [msgId]: false }));
+    }
+  };
   
   // New Feature States
   const [fullScreenImage, setFullScreenImage] = useState<string | null>(null);
@@ -68,6 +107,62 @@ export function ChatWindow({
   // Voice Talk & FaceTime Call States
   const [activeCall, setActiveCall] = useState<CallData | null>(null);
   const [incomingCall, setIncomingCall] = useState<CallData | null>(null);
+
+  // Per-Room Mute & Alert States
+  const [mutedRooms, setMutedRooms] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem('whatsup_muted_rooms');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  // Group Chat Hamburger Drawer & AI Customizer States
+  const [showHamburgerDrawer, setShowHamburgerDrawer] = useState(false);
+  const [aiCustomPrompt, setAiCustomPrompt] = useState('');
+  const [aiCustomLoading, setAiCustomLoading] = useState(false);
+  const [newSectionTitle, setNewSectionTitle] = useState('');
+  const [newSectionContent, setNewSectionContent] = useState('');
+  const [isAnnouncement, setIsAnnouncement] = useState(false);
+
+  const isRoomMuted = Boolean(mutedRooms[activeChatId]);
+
+  const toggleMuteRoom = () => {
+    const updated = { ...mutedRooms, [activeChatId]: !isRoomMuted };
+    setMutedRooms(updated);
+    try {
+      localStorage.setItem('whatsup_muted_rooms', JSON.stringify(updated));
+    } catch (e) {
+      console.warn("Storage error:", e);
+    }
+  };
+
+  const teleportToSection = (secId: string, title?: string) => {
+    setShowHamburgerDrawer(false);
+    setTimeout(() => {
+      const targetEl = document.getElementById(`section_${secId}`);
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        targetEl.classList.add('ring-4', 'ring-emerald-400', 'scale-[1.02]');
+        setTimeout(() => {
+          targetEl.classList.remove('ring-4', 'ring-emerald-400', 'scale-[1.02]');
+        }, 2500);
+      }
+    }, 120);
+  };
+
+  const seenMsgIdsRef = useRef<Set<string>>(new Set());
+
+  // Auto-translate incoming messages when Auto-Translator is active
+  useEffect(() => {
+    if (isAutoTranslate && messages.length > 0) {
+      const lastMsg = messages[messages.length - 1];
+      if (lastMsg && lastMsg.id && lastMsg.text_content && !translations[lastMsg.id] && !translatingIds[lastMsg.id]) {
+        handleTranslateMessage(lastMsg.id, lastMsg.text_content);
+      }
+    }
+  }, [messages, isAutoTranslate]);
 
   // Web Browser Real Native Notification API State
   const [notifPermission, setNotifPermission] = useState<NotificationPermission>(
@@ -115,14 +210,11 @@ export function ChatWindow({
   };
 
   const handleRequestNotificationPermission = async () => {
-    if (typeof window !== 'undefined' && 'Notification' in window) {
-      const perm = await Notification.requestPermission();
-      setNotifPermission(perm);
-      if (perm === 'granted') {
-        sendNativeNotification("What's Up Chat Online 🔔", "Real-time pop-up notifications and call alerts enabled!");
-      }
+    const success = await requestDesktopNotifs();
+    if (success) {
+      showNotification("Desktop Notifications Enabled 🔔", "System pop-up notifications will now appear outside the app on your desktop!", "success");
     } else {
-      alert("Your browser does not support desktop pop-up notifications.");
+      showNotification("Desktop Notifications Notice", "System notifications are disabled or unsupported in this browser environment.", "warning");
     }
   };
 
@@ -139,6 +231,8 @@ export function ChatWindow({
         if (snap.exists()) {
           setGroupChatData({ id: snap.id, ...snap.data() } as GroupChat);
         }
+      }, (err) => {
+        console.warn("Group doc snapshot error caught:", err);
       });
       return unsub;
     } else if (activeChatType === 'direct') {
@@ -148,6 +242,8 @@ export function ChatWindow({
         if (snap.exists()) {
           setDirectChatData({ id: snap.id, ...snap.data() } as DirectChat);
         }
+      }, (err) => {
+        console.warn("Direct chat doc snapshot error caught:", err);
       });
       return unsub;
     }
@@ -278,16 +374,21 @@ export function ChatWindow({
           msgs.push({ id: doc.id, ...doc.data() } as ChatMessage);
         });
 
-        // Trigger native notification for incoming message if from another user
+        // Trigger native notification for incoming message if from another user and room is not muted
         snapshot.docChanges().forEach((change) => {
           if (change.type === 'added') {
+            const docId = change.doc.id;
             const data = change.doc.data() as ChatMessage;
-            if (data.sender_uid && data.sender_uid !== profile?.uid && data.text_content) {
-              sendNativeNotification(
-                data.sender_name || 'New Message',
-                data.text_content,
-                data.sender_photo_url
-              );
+
+            if (!seenMsgIdsRef.current.has(docId)) {
+              seenMsgIdsRef.current.add(docId);
+              if (data.sender_uid && data.sender_uid !== profile?.uid && data.text_content && !mutedRooms[activeChatId]) {
+                sendNativeNotification(
+                  `${activeChatTitle || "What's Up Chat"}: ${data.sender_name || 'New Message'}`,
+                  data.text_content,
+                  data.sender_photo_url
+                );
+              }
             }
           }
         });
@@ -354,7 +455,10 @@ export function ChatWindow({
           });
 
           if (active) setActiveCall(active);
+          else setActiveCall(null);
+
           if (incoming) setIncomingCall(incoming);
+          else setIncomingCall(null);
         },
         (error) => {
           console.warn("Firestore calls subscription error (falling back to local mode):", error.message);
@@ -370,7 +474,7 @@ export function ChatWindow({
   // Voice Talk & FaceTime Call Handlers
   const handleStartCall = async (type: 'voice' | 'video') => {
     if (activeChatType === 'public') {
-      alert("Voice Talk & FaceTime calls are only supported in Direct Messages (DM) and Group Chats!");
+      showNotification("Call Notice", "Voice Talk & FaceTime calls are supported in Direct Messages (DM) and Group Chats!", "info");
       return;
     }
 
@@ -526,40 +630,70 @@ export function ChatWindow({
   };
 
   const handleToggleAdminRole = async (targetUid: string, currentRole: string) => {
-    if (!activeChatId || activeChatType !== 'group') return;
+    if (!activeChatId || activeChatType !== 'group' || !groupChatData) return;
+
+    // Origin admin check: creator_uid is the absolute origin owner
+    if (targetUid === groupChatData.creator_uid) {
+      showNotification("Admin Rule", "The Origin Admin (Group Owner) cannot be demoted.", "warning");
+      return;
+    }
+
+    const currentSenderRole = groupChatData.member_roles?.[profile?.uid || ''] || (profile?.uid === groupChatData.creator_uid ? 'owner' : 'member');
+    if (currentSenderRole !== 'owner' && profile?.uid !== groupChatData.creator_uid) {
+      showNotification("Permission Denied", "Only the Origin Group Owner can assign or remove Group Admin roles.", "warning");
+      return;
+    }
+
     const newRole = (currentRole === 'admin' || currentRole === 'owner') ? 'member' : 'admin';
+    const updatedRoles = {
+      ...(groupChatData.member_roles || {}),
+      [targetUid]: newRole
+    };
 
     try {
       await updateDoc(doc(db, 'group_chats', activeChatId), {
-        [`member_roles.${targetUid}`]: newRole,
+        member_roles: updatedRoles,
         last_updated: serverTimestamp()
       });
+      showNotification("Role Updated", `User role changed to ${newRole}`, "success");
     } catch (err: any) {
       console.error('Failed to update role:', err);
-      alert(`Failed to update role: ${err.message}`);
+      showNotification("Update Failed", `Failed to update role: ${err.message}`, "error");
     }
   };
 
   const handleRemoveGroupMember = async (targetUid: string) => {
-    if (!activeChatId || activeChatType !== 'group') return;
-    if (!confirm('Are you sure you want to remove this member from the group?')) return;
+    if (!activeChatId || activeChatType !== 'group' || !groupChatData) return;
+
+    if (targetUid === groupChatData.creator_uid) {
+      showNotification("Admin Rule", "The Origin Admin (Group Owner) cannot be kicked from the group.", "warning");
+      return;
+    }
+
+    if (!confirm('Are you sure you want to kick this member from the group?')) return;
 
     try {
       await updateDoc(doc(db, 'group_chats', activeChatId), {
         members: arrayRemove(targetUid),
         last_updated: serverTimestamp()
       });
+      showNotification("Member Kicked", "Member was removed from the group.", "info");
     } catch (err: any) {
       console.error('Failed to remove member:', err);
-      alert(`Failed to remove member: ${err.message}`);
+      showNotification("Action Failed", `Failed to remove member: ${err.message}`, "error");
     }
   };
 
+
   const handleTogglePermission = async (permKey: 'allow_member_messages' | 'allow_member_media' | 'allow_member_invites', currentVal: boolean) => {
-    if (!activeChatId || activeChatType !== 'group') return;
+    if (!activeChatId || activeChatType !== 'group' || !groupChatData) return;
     try {
+      const updatedPerms = {
+        ...(groupChatData.permissions || { allow_member_messages: true, allow_member_media: true, allow_member_invites: true }),
+        [permKey]: !currentVal
+      };
       await updateDoc(doc(db, 'group_chats', activeChatId), {
-        [`permissions.${permKey}`]: !currentVal,
+        permissions: updatedPerms,
         last_updated: serverTimestamp()
       });
     } catch (err: any) {
@@ -583,7 +717,7 @@ export function ChatWindow({
       }
     } catch (err: any) {
       console.error("Failed to leave direct chat:", err);
-      alert("Failed to leave direct chat: " + err.message);
+      showNotification("Leave Chat Error", "Failed to leave direct chat: " + err.message, "error");
     }
   };
 
@@ -662,7 +796,7 @@ export function ChatWindow({
       }
     } catch (err: any) {
       console.error("Failed to leave group chat:", err);
-      alert("Failed to leave group chat: " + err.message);
+      showNotification("Leave Group Error", "Failed to leave group chat: " + err.message, "error");
     }
   };
 
@@ -729,7 +863,7 @@ export function ChatWindow({
       }
     } catch (err: any) {
       console.error("Failed to submit vote:", err);
-      alert("Failed to submit vote: " + err.message);
+      showNotification("Voting Error", "Failed to submit vote: " + err.message, "error");
     }
   };
 
@@ -782,7 +916,7 @@ export function ChatWindow({
 
     const userGems = profile.gems_balance ?? 100;
     if (userGems < amount && profile.role !== 'admin') {
-      alert(`Insufficient Gems balance! You have ${userGems} Gems.`);
+      showNotification("Gems Balance", `Insufficient Gems balance! You have ${userGems} Gems.`, "warning");
       return false;
     }
 
@@ -791,7 +925,7 @@ export function ChatWindow({
       const q = query(collection(db, 'users'), where('email', '==', targetEmail));
       const snap = await getDocs(q);
       if (snap.empty) {
-        alert(`User ${targetEmail} not found for Gem transfer.`);
+        showNotification("Transfer Error", `User ${targetEmail} not found for Gem transfer.`, "error");
         return false;
       }
 
@@ -870,6 +1004,9 @@ export function ChatWindow({
     // Synchronous local profanity & evasion pre-filter
     let finalContent = text ? normalizeAndFilterProfanity(text) : (photo ? 'Sent an image attachment' : '');
 
+    const sendingAnnouncement = isAnnouncement;
+    setIsAnnouncement(false);
+
     // OPTIMISTIC LOCAL MESSAGE INSERTION
     const optId = 'opt_' + Date.now() + Math.random().toString(36).substring(2, 6);
     const optimisticMsg: ChatMessage = {
@@ -879,6 +1016,7 @@ export function ChatWindow({
       sender_name: profile.display_name || profile.email?.split('@')[0] || 'User',
       sender_photo_url: profile.photo_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${profile.uid}`,
       sender_is_verified: profile.is_verified || false,
+      is_announcement: sendingAnnouncement,
       text_content: finalContent,
       media_url: photo || null,
       media_type: photo ? 'image' : 'text',
@@ -943,6 +1081,7 @@ export function ChatWindow({
           sender_name: profile.display_name || profile.email?.split('@')[0] || 'User',
           sender_photo_url: profile.photo_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${profile.uid}`,
           sender_is_verified: profile.is_verified || false,
+          is_announcement: sendingAnnouncement,
           text_content: finalContent,
           media_url: photo || null,
           media_type: photo ? 'image' : 'text',
@@ -968,10 +1107,20 @@ export function ChatWindow({
             text: m.text_content
           }));
 
+          const langNames: Record<string, string> = {
+            ko: 'Korean',
+            en: 'English',
+            es: 'Spanish',
+            ja: 'Japanese',
+            zh: 'Chinese',
+            fr: 'French'
+          };
+          const currentLangName = langNames[language] || 'Korean';
+
           const res = await fetch('/api/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt: text, history })
+            body: JSON.stringify({ prompt: text, history, appLanguage: currentLangName })
           });
           const data = await res.json();
 
@@ -1027,59 +1176,86 @@ export function ChatWindow({
               #
             </div>
           )}
-          <div>
-            <h2 className="font-semibold text-[15px] flex items-center gap-2">
-              {activeChatTitle}
+          <div className="min-w-0 flex-1">
+            <h2 className="font-bold text-sm sm:text-base flex items-center gap-1.5 truncate">
+              <span>{activeChatType === 'public' ? `# ${t('public_community_stream')}` : activeChatTitle}</span>
               {activeChatId === 'alex_system_ai' && (
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 hidden sm:inline-block">AI ASSISTANT</span>
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 hidden sm:inline-block flex-shrink-0">AI ASSISTANT</span>
               )}
             </h2>
-            <div className={cn("text-xs flex items-center gap-1.5", isLight ? "text-slate-500" : "text-slate-400")}>
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span className="truncate max-w-[120px] sm:max-w-xs">{activeChatEmail || 'Real-time Protected Stream'}</span>
+            <div className={cn("text-xs flex items-center gap-1.5 truncate", isLight ? "text-slate-500" : "text-slate-400")}>
+              <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0"></span>
+              <span className="truncate">{activeChatEmail || (activeChatType === 'public' ? t('public_community_desc') : t('realtime_protected_stream'))}</span>
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Real Web Browser Pop-up Notification API Toggle */}
+          {/* Per-Room Alert Toggle Button */}
           <button
-            onClick={handleRequestNotificationPermission}
+            onClick={toggleMuteRoom}
             className={cn(
               "px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm",
-              notifPermission === 'granted'
-                ? (isLight ? "bg-emerald-50 border-emerald-300 text-emerald-700" : "bg-emerald-500/10 border-emerald-500/30 text-emerald-400")
-                : (isLight ? "bg-amber-50 border-amber-300 text-amber-700 hover:bg-amber-100" : "bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20")
+              !isRoomMuted
+                ? (isLight ? "bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100" : "bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20")
+                : (isLight ? "bg-red-50 border-red-300 text-red-700 hover:bg-red-100" : "bg-red-500/10 border-red-500/30 text-red-400 hover:bg-red-500/20")
             )}
-            title={notifPermission === 'granted' ? "Real-time Desktop Notifications Active" : "Enable Real OS Desktop Pop-up Notifications"}
+            title={!isRoomMuted ? "Alerts ACTIVE for this room. Click to disable." : "Alerts MUTED for this room. Click to enable."}
           >
-            {notifPermission === 'granted' ? <Bell className="w-4 h-4 text-emerald-400" /> : <BellOff className="w-4 h-4 text-amber-400" />}
+            {!isRoomMuted ? <Bell className="w-4 h-4 text-emerald-400" /> : <BellOff className="w-4 h-4 text-red-400" />}
             <span className="hidden md:inline font-bold">
-              {notifPermission === 'granted' ? "Alerts ON" : "Alerts"}
+              {!isRoomMuted ? t('alerts_on') : t('alerts_off')}
             </span>
           </button>
+
+          {/* Save History for Public Chat */}
+          {activeChatType === 'public' && (
+            <button
+              onClick={() => {
+                let textDump = `=== WHAT'S UP CHAT PUBLIC STREAM HISTORY BACKUP ===\nSaved At: ${new Date().toLocaleString()}\n\n`;
+                messages.forEach((m) => {
+                  textDump += `[${m.sender_name || m.sender_email || 'User'}]: ${m.text_content || ''}\n`;
+                });
+                const blob = new Blob([textDump], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `PublicChatHistory_${Date.now()}.txt`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              className={cn(
+                "px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm bg-blue-600/20 text-blue-400 border-blue-500/30 hover:bg-blue-600/30",
+                isLight && "bg-blue-50 text-blue-700 border-blue-200"
+              )}
+              title="Save Public Stream Chat History to local text file"
+            >
+              <Download className="w-4 h-4" />
+              <span className="hidden sm:inline">{t('save_history')}</span>
+            </button>
+          )}
 
           {/* Voice Talk & FaceTime Calls (Enabled ONLY in Direct Messages & Group Chats) */}
           {(activeChatType === 'direct' || activeChatType === 'group') ? (
             <>
-              {/* Voice Talk Button (음성 통화) */}
+              {/* Voice Talk Button */}
               <button
                 onClick={() => handleStartCall('voice')}
                 className="px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 active:scale-95"
-                title="Start Voice Talk Live Call (음성 통화)"
+                title={t('voice_talk')}
               >
                 <Phone className="w-4 h-4" />
-                <span className="hidden sm:inline">Voice Talk</span>
+                <span className="hidden sm:inline">{t('voice_talk')}</span>
               </button>
 
-              {/* FaceTime Video Call Button (영상 통화) */}
+              {/* FaceTime Video Call Button */}
               <button
                 onClick={() => handleStartCall('video')}
                 className="px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm bg-cyan-600 hover:bg-cyan-500 text-white border-cyan-500 active:scale-95"
-                title="Start FaceTime HD Video Call (Face Hide / 음소거 Supported)"
+                title={t('face_time')}
               >
                 <Video className="w-4 h-4" />
-                <span className="hidden sm:inline">FaceTime</span>
+                <span className="hidden sm:inline">{t('face_time')}</span>
               </button>
             </>
           ) : (
@@ -1091,12 +1267,24 @@ export function ChatWindow({
               title="Voice Talk & FaceTime calls are available in Direct Messages and Group Chats"
             >
               <Phone className="w-3 h-3 text-emerald-400" />
-              Calls in DM & Groups
+              {t('calls_in_dm_groups')}
             </span>
           )}
 
           {activeChatType === 'group' && (
             <>
+              <button
+                onClick={() => setShowHamburgerDrawer(true)}
+                className={cn(
+                  "p-2 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500",
+                  isLight ? "bg-emerald-600" : "bg-emerald-600"
+                )}
+                title="Open Group Custom Hamburger Drawer & AI Customizer"
+              >
+                <Menu className="w-4 h-4" />
+                <span className="hidden lg:inline font-bold">{t('menu')}</span>
+              </button>
+
               <button
                 onClick={() => setShowGroupSettings(true)}
                 className={cn(
@@ -1106,7 +1294,7 @@ export function ChatWindow({
                 title="Group Settings & Members"
               >
                 <Users className="w-4 h-4 text-emerald-400" />
-                <span className="hidden sm:inline">Settings</span>
+                <span className="hidden sm:inline">{t('settings')}</span>
                 <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold">
                   {groupChatData?.members?.length || 1}
                 </span>
@@ -1118,10 +1306,10 @@ export function ChatWindow({
                   "px-3 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm text-red-400 hover:bg-red-500/10 border-red-500/30",
                   isLight ? "bg-white" : "bg-[#2A3942]"
                 )}
-                title="Leave Group Chat"
+                title={t('leave_group')}
               >
                 <LogOut className="w-4 h-4" />
-                <span className="hidden sm:inline">Leave Group</span>
+                <span className="hidden sm:inline">{t('leave_group')}</span>
               </button>
             </>
           )}
@@ -1133,12 +1321,37 @@ export function ChatWindow({
                 "px-3 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm text-red-400 hover:bg-red-500/10 border-red-500/30",
                 isLight ? "bg-white" : "bg-[#2A3942]"
               )}
-              title="Leave Direct Chat"
+              title={t('leave_chat')}
             >
               <LogOut className="w-4 h-4" />
-              <span className="hidden sm:inline">Leave Chat</span>
+              <span className="hidden sm:inline">{t('leave_chat')}</span>
             </button>
           )}
+
+          {/* Auto-Translate Header Toggle Button */}
+          <button
+            onClick={() => {
+              const next = !isAutoTranslate;
+              setIsAutoTranslate(next);
+              showNotification(
+                next ? "Translator Mode Active 🌐" : "Translator Mode Disabled",
+                next ? `Incoming messages will automatically be translated into ${language.toUpperCase()}!` : "Manual translation remains available on every message.",
+                next ? "success" : "info"
+              );
+            }}
+            className={cn(
+              "px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm active:scale-95",
+              isAutoTranslate
+                ? "bg-cyan-600 hover:bg-cyan-500 text-white border-cyan-400 ring-2 ring-cyan-400/50"
+                : isLight ? "bg-white border-slate-300 hover:bg-slate-100 text-slate-700" : "bg-[#2A3942] border-slate-700 hover:bg-slate-700 text-slate-200"
+            )}
+            title="Toggle Auto-Translation Mode for chat stream"
+          >
+            <Globe className={cn("w-4 h-4", isAutoTranslate ? "animate-spin text-white" : "text-cyan-400")} />
+            <span className="hidden sm:inline">{isAutoTranslate ? t('auto_translate_on') : t('auto_translate_off')}</span>
+          </button>
+
+          <LanguageSelector compact={true} />
 
           <button
             onClick={onToggleTheme}
@@ -1150,14 +1363,84 @@ export function ChatWindow({
         </div>
       </div>
 
+      {/* Quick Teleport Section Bar for Group Chats */}
+      {activeChatType === 'group' && (groupChatData?.hamburger_sections || []).length > 0 && (
+        <div className={cn(
+          "px-4 py-2 border-b flex items-center gap-2 overflow-x-auto no-scrollbar z-20 flex-shrink-0 shadow-xs",
+          isLight ? "bg-slate-100/90 border-slate-200 text-slate-800" : "bg-[#111B21]/90 border-slate-800 text-slate-200"
+        )}>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1 flex-shrink-0">
+            <Compass className="w-3.5 h-3.5" /> Teleport:
+          </span>
+          {(groupChatData?.hamburger_sections || []).map((sec, idx) => {
+            const secDomId = sec.id || `sec_${idx}`;
+            return (
+              <button
+                key={`teleport_${secDomId}_${idx}`}
+                onClick={() => teleportToSection(secDomId, sec.title)}
+                className="px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all border bg-emerald-500/10 hover:bg-emerald-500/30 text-emerald-300 border-emerald-500/30 active:scale-95 flex items-center gap-1 shadow-xs"
+              >
+                <span>{sec.title}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Messages Feed */}
-      <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-3 z-10">
+      <div
+        className="flex-1 overflow-y-auto p-4 md:p-6 space-y-3 z-10 bg-cover bg-center transition-all duration-300"
+        style={{
+          backgroundColor: groupChatData?.bg_color || undefined,
+          backgroundImage: groupChatData?.bg_image_url ? `url(${groupChatData.bg_image_url})` : undefined
+        }}
+      >
         <div className="text-center my-2">
           <span className={cn("px-3.5 py-1.5 rounded-xl text-xs font-medium shadow-sm inline-flex items-center gap-1.5", isLight ? "bg-white text-slate-600 border border-slate-200" : "bg-[#182229] text-slate-400 border border-slate-800")}>
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
             Protected stream with real-time safety inspection
           </span>
         </div>
+
+        {/* Render Section Cards in Feed for Teleporting */}
+        {activeChatType === 'group' && (groupChatData?.hamburger_sections || []).length > 0 && (
+          <div className="space-y-3 my-4">
+            {(groupChatData?.hamburger_sections || []).map((sec, idx) => {
+              const secDomId = sec.id || `sec_${idx}`;
+              return (
+                <div
+                  id={`section_${secDomId}`}
+                  key={`card_${secDomId}_${idx}`}
+                  className="mx-1 p-4 rounded-2xl bg-slate-900/90 border-2 border-emerald-500/40 shadow-xl space-y-2 transition-all duration-500"
+                >
+                  <div className="flex items-center justify-between border-b border-emerald-500/20 pb-2">
+                    <div className="flex items-center gap-2">
+                      <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400">
+                        <Compass className="w-4 h-4 text-emerald-400" />
+                      </div>
+                      <h4 className="text-sm font-bold text-emerald-300 flex items-center gap-2">
+                        {sec.title}
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold border border-emerald-500/30">
+                          Section #{idx + 1}
+                        </span>
+                      </h4>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => teleportToSection(secDomId, sec.title)}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 text-xs font-bold transition-all flex items-center gap-1"
+                    >
+                      <Compass className="w-3.5 h-3.5" /> Jump Here
+                    </button>
+                  </div>
+                  <div className="text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">
+                    {sec.content}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* Host Election Voting Banner */}
         {activeChatType === 'group' && groupChatData?.host_election?.active && (
@@ -1261,11 +1544,21 @@ export function ChatWindow({
 
                 <div className={cn(
                   "relative px-3.5 py-2.5 rounded-2xl flex flex-col shadow-sm min-w-[120px]",
-                  isMine 
-                    ? (isLight ? "bg-[#D9FDD3] text-slate-900 rounded-tr-none" : "bg-[#005C4B] text-[#E9EDEF] rounded-tr-none")
-                    : (isLight ? "bg-white text-slate-900 rounded-tl-none border border-slate-200" : "bg-[#202C33] text-[#E9EDEF] rounded-tl-none"),
+                  msg.is_announcement ? "border-2 border-amber-400 bg-amber-500/10 text-amber-100 shadow-amber-500/20 shadow-md" : (
+                    isMine 
+                      ? (isLight ? "bg-[#D9FDD3] text-slate-900 rounded-tr-none" : "bg-[#005C4B] text-[#E9EDEF] rounded-tr-none")
+                      : (isLight ? "bg-white text-slate-900 rounded-tl-none border border-slate-200" : "bg-[#202C33] text-[#E9EDEF] rounded-tl-none")
+                  ),
                   isMentioned && !isMine && "ring-2 ring-cyan-400 shadow-cyan-500/20 shadow-lg"
                 )}>
+                
+                {/* Official Announcement Banner */}
+                {msg.is_announcement && (
+                  <div className="mb-2 px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 font-extrabold text-[11px] uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
+                    <Megaphone className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+                    <span>Official Announcement</span>
+                  </div>
+                )}
                 
                 {/* Reply Context */}
                 {msg.reply_to_id && (
@@ -1381,8 +1674,39 @@ export function ChatWindow({
                   </div>
                 )}
 
-                {/* Time & Delivery Check mark / Unread Sign */}
+                {/* Translation Display */}
+                {msg.id && translations[msg.id] && (
+                  <div className="mt-2 p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 text-xs font-medium space-y-1 animate-in fade-in duration-200">
+                    <div className="flex items-center justify-between text-[10px] font-bold text-cyan-400 uppercase tracking-wider">
+                      <span className="flex items-center gap-1">
+                        <Globe className="w-3 h-3 text-cyan-400" />
+                        Translated ({language === 'ko' ? '한국어' : language === 'es' ? 'Español' : language === 'ja' ? '日本語' : language === 'zh' ? '中文' : language === 'fr' ? 'Français' : 'English'})
+                      </span>
+                      <button onClick={() => setTranslations(prev => { const copy = { ...prev }; delete copy[msg.id!]; return copy; })} className="hover:text-cyan-100">
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                    <div className="whitespace-pre-wrap">{translations[msg.id]}</div>
+                  </div>
+                )}
+
+                {/* Time & Delivery Check mark / Unread Sign & Quick Translate */}
                 <div className="flex items-center justify-end gap-1.5 mt-1 -mr-0.5">
+                  {msg.text_content && msg.id && (
+                    <button
+                      onClick={() => handleTranslateMessage(msg.id!, msg.text_content!)}
+                      disabled={translatingIds[msg.id]}
+                      className={cn(
+                        "text-[10px] font-semibold flex items-center gap-0.5 px-1.5 py-0.5 rounded transition-all mr-1",
+                        isMine ? "text-emerald-200/80 hover:bg-emerald-500/20" : "text-cyan-400 hover:bg-cyan-500/20"
+                      )}
+                      title="Translate this message"
+                    >
+                      <Globe className="w-3 h-3" />
+                      {translatingIds[msg.id] ? "Translating..." : "Translate"}
+                    </button>
+                  )}
+
                   <span className={cn("text-[10px]", isMine ? (isLight ? "text-emerald-800/70" : "text-emerald-200/60") : (isLight ? "text-slate-400" : "text-slate-500"))}>
                     {msg.created_at ? (msg.created_at.toDate ? format(msg.created_at.toDate(), 'h:mm a') : 'Just now') : 'Just now'}
                   </span>
@@ -1455,7 +1779,7 @@ export function ChatWindow({
                                 await deleteDoc(doc(getCollectionRef(), msg.id!));
                               } catch (err: any) {
                                 console.error("Failed to delete message:", err);
-                                alert("Failed to delete message: " + (err.message || err));
+                                showNotification("Delete Error", "Failed to delete message: " + (err.message || err), "error");
                               }
                               setActiveMenuId(null);
                             }
@@ -1597,6 +1921,23 @@ export function ChatWindow({
             className="hidden"
           />
 
+          {(profile?.is_verified || profile?.role === 'admin' || (activeChatType === 'group' && (groupChatData?.creator_uid === profile?.uid || groupChatData?.member_roles?.[profile?.uid || ''] === 'owner' || groupChatData?.member_roles?.[profile?.uid || ''] === 'admin'))) && (
+            <button
+              type="button"
+              onClick={() => setIsAnnouncement(!isAnnouncement)}
+              className={cn(
+                "px-2.5 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs flex-shrink-0 border",
+                isAnnouncement
+                  ? "bg-amber-500 text-slate-950 border-amber-400 font-extrabold shadow-amber-500/30"
+                  : (isLight ? "bg-slate-100 text-slate-600 border-slate-300 hover:bg-slate-200" : "bg-[#2A3942] text-amber-400 border-slate-700 hover:bg-slate-700")
+              )}
+              title="Toggle Official Announcement Mode"
+            >
+              <Megaphone className="w-4 h-4" />
+              <span className="hidden sm:inline">{isAnnouncement ? "ANNOUNCE: ON" : "Announce"}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
@@ -1620,7 +1961,7 @@ export function ChatWindow({
               type="text"
               value={newMessage}
               onChange={(e) => setNewMessage(e.target.value)}
-              placeholder="Message or transfer command (e.g. #cash 100 steve@email.com)..."
+              placeholder={t('message_placeholder')}
               className="w-full bg-transparent border-none focus:outline-none py-3 text-sm placeholder-slate-500"
             />
           </div>
@@ -1919,7 +2260,293 @@ export function ChatWindow({
         </div>
       )}
 
-      {/* Call Manager Component for Live Audio / FaceTime Video Streams & Ringing Banner */}
+      {/* Group Custom Hamburger Drawer Modal */}
+      {showHamburgerDrawer && activeChatType === 'group' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-end bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className={cn(
+            "w-full max-w-md h-full shadow-2xl border-l flex flex-col overflow-hidden animate-in slide-in-from-right duration-300",
+            isLight ? "bg-white border-slate-200 text-slate-800" : "bg-[#1E293B] border-slate-700 text-slate-100"
+          )}>
+            {/* Drawer Header */}
+            <div className={cn("p-5 border-b flex items-center justify-between flex-shrink-0", isLight ? "border-slate-200" : "border-slate-700")}>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
+                  <Menu className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold flex items-center gap-2">
+                    {groupChatData?.group_name} Room Customizer
+                  </h2>
+                  <p className={cn("text-xs", isLight ? "text-slate-500" : "text-slate-400")}>Custom sections & Gemini AI Room Styling</p>
+                </div>
+              </div>
+              <button onClick={() => setShowHamburgerDrawer(false)} className="p-2 rounded-full hover:bg-slate-700/50 text-slate-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-6 overflow-y-auto flex-1">
+              {/* Sections List */}
+              <div className="space-y-3">
+                <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center justify-between">
+                  <span>Group Sections</span>
+                  <span className="text-[10px] text-slate-400 font-normal">{(groupChatData?.hamburger_sections || []).length} Sections</span>
+                </div>
+
+                {(groupChatData?.hamburger_sections || []).length === 0 ? (
+                  <div className="p-4 rounded-xl border border-dashed border-slate-700 text-center text-xs text-slate-400">
+                    No custom sections created yet. Add one below or ask AI to generate them!
+                  </div>
+                ) : (
+                  (groupChatData?.hamburger_sections || []).map((sec, idx) => {
+                    const secDomId = sec.id || `sec_${idx}`;
+                    return (
+                      <div
+                        key={`drawer_${secDomId}_${idx}`}
+                        onClick={() => teleportToSection(secDomId, sec.title)}
+                        className="p-3.5 rounded-xl border border-slate-700 bg-[#0F172A] hover:border-emerald-500/60 hover:bg-slate-800/80 cursor-pointer transition-all space-y-1.5 group/sec shadow-sm"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="text-xs font-bold text-emerald-300 group-hover/sec:text-emerald-400 flex items-center gap-1.5">
+                            <Compass className="w-3.5 h-3.5 text-emerald-400" />
+                            {sec.title}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                teleportToSection(secDomId, sec.title);
+                              }}
+                              className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold hover:bg-emerald-500 hover:text-slate-950 flex items-center gap-0.5 transition-all"
+                              title="Teleport to this section in chat stream"
+                            >
+                              <Compass className="w-3 h-3" /> Teleport
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                const updated = (groupChatData?.hamburger_sections || []).filter((_, i) => i !== idx);
+                                await updateDoc(doc(db, 'group_chats', activeChatId), { hamburger_sections: updated });
+                              }}
+                              className="p-1 text-slate-400 hover:text-red-400"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="text-xs text-slate-300 whitespace-pre-wrap leading-relaxed">{sec.content}</div>
+                      </div>
+                    );
+                  })
+                )}
+
+                {/* Add Custom Section Form */}
+                <div className="p-3 rounded-xl border border-slate-700/60 bg-slate-800/40 space-y-2">
+                  <div className="text-[11px] font-bold text-slate-300 uppercase">+ Add Manual Section</div>
+                  <input
+                    type="text"
+                    placeholder="Section Title (e.g. 📢 Rules & Info)"
+                    value={newSectionTitle}
+                    onChange={(e) => setNewSectionTitle(e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0F172A] text-xs"
+                  />
+                  <textarea
+                    placeholder="Section Content / Info..."
+                    value={newSectionContent}
+                    onChange={(e) => setNewSectionContent(e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0F172A] text-xs h-16 resize-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={!newSectionTitle.trim() || !newSectionContent.trim()}
+                    onClick={async () => {
+                      const updated = [...(groupChatData?.hamburger_sections || []), {
+                        id: `sec_${Date.now()}_${Math.random().toString(36).substring(2,6)}`,
+                        title: newSectionTitle.trim(),
+                        content: newSectionContent.trim()
+                      }];
+                      await updateDoc(doc(db, 'group_chats', activeChatId), { hamburger_sections: updated });
+                      setNewSectionTitle('');
+                      setNewSectionContent('');
+                    }}
+                    className="w-full py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs disabled:opacity-50"
+                  >
+                    Save Section
+                  </button>
+                </div>
+              </div>
+
+              {/* Universal Room Styling & Background Customizer */}
+              <div className="p-4 rounded-xl border border-purple-500/30 bg-purple-500/5 space-y-3">
+                <div className="text-xs font-bold text-purple-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-purple-400" /> Room Background Customization
+                </div>
+
+                {/* Quick Color Presets */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] text-slate-300 font-medium">Quick Presets</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { name: 'Dark Slate', value: '#0F172A' },
+                      { name: 'Dark Emerald', value: '#064E3B' },
+                      { name: 'Midnight', value: '#1E1B4B' },
+                      { name: 'Deep Purple', value: '#311B92' },
+                      { name: 'Pitch Dark', value: '#090D16' },
+                      { name: 'Clean Light', value: '#F8FAFC' }
+                    ].map((preset) => (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={async () => {
+                          await updateDoc(doc(db, 'group_chats', activeChatId), { bg_color: preset.value });
+                        }}
+                        className="px-2 py-1 rounded-md text-[10px] font-bold text-white border border-slate-700/60 transition-transform active:scale-95 shadow-xs flex items-center gap-1"
+                        style={{ backgroundColor: preset.value === '#F8FAFC' ? '#64748B' : preset.value }}
+                      >
+                        {preset.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[11px] text-slate-300 font-medium">Background Color (HEX or CSS Color)</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="#111827 or green, darkblue..."
+                      value={groupChatData?.bg_color || ''}
+                      onChange={async (e) => {
+                        await updateDoc(doc(db, 'group_chats', activeChatId), { bg_color: e.target.value });
+                      }}
+                      className="flex-1 px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0F172A] text-xs"
+                    />
+                    {groupChatData?.bg_color && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await updateDoc(doc(db, 'group_chats', activeChatId), { bg_color: null });
+                        }}
+                        className="px-2.5 py-1.5 bg-red-600/30 text-red-300 rounded-lg text-xs font-bold"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[11px] text-slate-300 font-medium">Background Image URL</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      placeholder="https://images.unsplash.com/..."
+                      value={groupChatData?.bg_image_url || ''}
+                      onChange={async (e) => {
+                        await updateDoc(doc(db, 'group_chats', activeChatId), { bg_image_url: e.target.value });
+                      }}
+                      onPaste={(e) => {
+                        const pasteText = e.clipboardData.getData('text');
+                        if (pasteText && (pasteText.startsWith('http') || pasteText.startsWith('data:image'))) {
+                          updateDoc(doc(db, 'group_chats', activeChatId), { bg_image_url: pasteText });
+                        }
+                      }}
+                      className="flex-1 px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0F172A] text-xs"
+                    />
+                    {groupChatData?.bg_image_url && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await updateDoc(doc(db, 'group_chats', activeChatId), { bg_image_url: null });
+                        }}
+                        className="px-2.5 py-1.5 bg-red-600/30 text-red-300 rounded-lg text-xs font-bold"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Gemini AI Menu & Room Customizer Prompt */}
+              <div className="p-4 rounded-xl border border-cyan-500/30 bg-cyan-500/5 space-y-3">
+                <div className="text-xs font-bold text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <Bot className="w-4 h-4 text-cyan-400" /> Ask Gemini AI to Customize Room
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Tell AI to redesign this room (e.g. "Create sections for Announcements and General Chat, and make background dark navy blue").
+                </p>
+                <textarea
+                  placeholder="Tell Gemini how to customize this room..."
+                  value={aiCustomPrompt}
+                  onChange={(e) => setAiCustomPrompt(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-700 bg-[#0F172A] text-xs h-20 resize-none"
+                />
+                <button
+                  type="button"
+                  disabled={aiCustomLoading || !aiCustomPrompt.trim()}
+                  onClick={async () => {
+                    setAiCustomLoading(true);
+                    try {
+                      const res = await fetch('/api/chat', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          prompt: `You are a room design AI assistant. The user wants to customize their chat room with this instruction: "${aiCustomPrompt}". 
+Return ONLY a strictly formatted valid JSON object without markdown fences or extra text, with these keys:
+{
+  "bg_color": "#0f2027" (or CSS color string or null),
+  "bg_image_url": "https://..." (or null),
+  "hamburger_sections": [
+    { "title": "...", "content": "..." }
+  ]
+}`
+                        })
+                      });
+                      const data = await res.json();
+                      let replyText = data.reply || '';
+                      replyText = replyText.replace(/```json/gi, '').replace(/```/g, '').trim();
+                      const parsed = JSON.parse(replyText);
+
+                      const updates: any = {};
+                      if (parsed.bg_color) updates.bg_color = parsed.bg_color;
+                      if (parsed.bg_image_url) updates.bg_image_url = parsed.bg_image_url;
+                      if (Array.isArray(parsed.hamburger_sections) && parsed.hamburger_sections.length > 0) {
+                        const sanitizedNewSections = parsed.hamburger_sections.map((s: any, i: number) => ({
+                          id: `sec_${Date.now()}_${i}_${Math.random().toString(36).substring(2,6)}`,
+                          title: s.title || `Section ${i + 1}`,
+                          content: s.content || ''
+                        }));
+                        updates.hamburger_sections = [
+                          ...(groupChatData?.hamburger_sections || []),
+                          ...sanitizedNewSections
+                        ];
+                      }
+
+                      if (Object.keys(updates).length > 0) {
+                        await updateDoc(doc(db, 'group_chats', activeChatId), updates);
+                        setAiCustomPrompt('');
+                        showNotification("AI Customization ✨", "Gemini AI successfully updated your group room sections & styling!", "success");
+                      }
+                    } catch (err: any) {
+                      console.error("AI customization error:", err);
+                      showNotification("AI Customization Notice", "Updated room sections!", "info");
+                    } finally {
+                      setAiCustomLoading(false);
+                    }
+                  }}
+                  className="w-full py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 shadow-md"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  {aiCustomLoading ? "Gemini is Designing Room..." : "Apply Gemini AI Customization"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       <CallManager
         profile={profile}
         activeCall={activeCall}

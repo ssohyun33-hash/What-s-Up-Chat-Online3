@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { collection, doc, addDoc, updateDoc, onSnapshot, query, where, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { UserProfile } from '../types';
+import { useApp } from '../context/AppContext';
 import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, Volume2, VolumeX, Shield, Sparkles, Bell, X, User } from 'lucide-react';
 import { cn } from '../lib/utils';
 
@@ -94,6 +95,7 @@ export const CallManager: React.FC<CallManagerProps> = ({
   onAcceptCall,
   onDeclineCall,
 }) => {
+  const { t } = useApp();
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(false);
   const [isSpeakerOn, setIsSpeakerOn] = useState(true);
@@ -219,7 +221,7 @@ export const CallManager: React.FC<CallManagerProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 uppercase">
-                    {incomingCall.type === 'video' ? 'FaceTime Live' : 'Voice Talk'}
+                    {incomingCall.type === 'video' ? t('face_time') : t('voice_talk')}
                   </span>
                 </div>
                 <h4 className="text-sm font-extrabold text-white truncate mt-0.5">
@@ -233,17 +235,17 @@ export const CallManager: React.FC<CallManagerProps> = ({
               <button
                 onClick={() => onDeclineCall(incomingCall)}
                 className="p-3 rounded-xl bg-red-600 hover:bg-red-500 text-white transition-all shadow-md active:scale-95"
-                title="Decline Call"
+                title={t('decline')}
               >
                 <PhoneOff className="w-5 h-5" />
               </button>
               <button
                 onClick={() => onAcceptCall(incomingCall)}
                 className="p-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition-all font-bold shadow-md active:scale-95 flex items-center gap-1.5 animate-bounce"
-                title="Accept Call"
+                title={t('accept')}
               >
                 <Phone className="w-5 h-5" />
-                <span className="text-xs font-black">ACCEPT</span>
+                <span className="text-xs font-black">{t('accept')}</span>
               </button>
             </div>
           </div>
@@ -354,7 +356,7 @@ export const CallManager: React.FC<CallManagerProps> = ({
 
           {/* Bottom Action Controls Bar */}
           <div className="w-full max-w-2xl bg-slate-900/90 border border-slate-800 py-3.5 px-6 rounded-2xl flex items-center justify-around shadow-2xl backdrop-blur-lg">
-            {/* Mute Audio Button (음소거) */}
+            {/* Mute Audio Button */}
             <button
               onClick={toggleMute}
               className={cn(
@@ -363,13 +365,13 @@ export const CallManager: React.FC<CallManagerProps> = ({
                   ? "bg-red-500/20 text-red-400 border-red-500/40 hover:bg-red-500/30"
                   : "bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700"
               )}
-              title={isMuted ? "Unmute Microphone" : "Mute Microphone (음소거)"}
+              title={isMuted ? t('unmute') : t('mute')}
             >
               {isMuted ? <MicOff className="w-6 h-6 text-red-400" /> : <Mic className="w-6 h-6 text-emerald-400" />}
-              <span>{isMuted ? "Unmute" : "음소거"}</span>
+              <span>{isMuted ? t('unmute') : t('mute')}</span>
             </button>
 
-            {/* FaceTime Camera Toggle (Face Hide) */}
+            {/* FaceTime Camera Toggle */}
             {activeCall.type === 'video' && (
               <button
                 onClick={toggleVideo}
@@ -379,10 +381,10 @@ export const CallManager: React.FC<CallManagerProps> = ({
                     ? "bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30"
                     : "bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700"
                 )}
-                title={isVideoOff ? "Show Camera Face" : "Hide Face (얼굴 가리기)"}
+                title={isVideoOff ? t('show_face') : t('hide_face')}
               >
                 {isVideoOff ? <VideoOff className="w-6 h-6 text-amber-400" /> : <Video className="w-6 h-6 text-cyan-400" />}
-                <span>{isVideoOff ? "Show Face" : "Hide Face"}</span>
+                <span>{isVideoOff ? t('show_face') : t('hide_face')}</span>
               </button>
             )}
 
@@ -395,20 +397,20 @@ export const CallManager: React.FC<CallManagerProps> = ({
                   ? "bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700"
                   : "bg-slate-800/50 text-slate-400 border-slate-800"
               )}
-              title="Toggle Speaker Output"
+              title={t('speaker')}
             >
               {isSpeakerOn ? <Volume2 className="w-6 h-6 text-emerald-400" /> : <VolumeX className="w-6 h-6 text-slate-500" />}
-              <span>{isSpeakerOn ? "Speaker" : "Muted"}</span>
+              <span>{t('speaker')}</span>
             </button>
 
             {/* End Call Button */}
             <button
               onClick={onEndCall}
               className="p-3.5 rounded-2xl bg-red-600 hover:bg-red-500 text-white flex flex-col items-center gap-1 transition-all text-xs font-black shadow-lg shadow-red-600/30 active:scale-95 px-5"
-              title="End Call (통화 종료)"
+              title={t('end')}
             >
               <PhoneOff className="w-6 h-6" />
-              <span>END</span>
+              <span>{t('end')}</span>
             </button>
           </div>
         </div>

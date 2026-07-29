@@ -26,7 +26,7 @@ app.get("/api/health", (_req, res) => {
 // Gemini AI Chat Endpoint (Alex System AI)
 app.post("/api/chat", async (req, res) => {
   try {
-    const { prompt, history } = req.body;
+    const { prompt, history, appLanguage } = req.body;
     if (!prompt) {
       return res.status(400).json({ error: "Prompt is required" });
     }
@@ -34,13 +34,14 @@ app.post("/api/chat", async (req, res) => {
     if (!ai) {
       // Fallback response if GEMINI_API_KEY is not set yet
       return res.json({
-        reply: "Hello! I am Alex, your AI assistant for What's Up Chat Online. How can I help you today? (Tip: You can transfer gems using #cash [amount] #[email], create groups, or customize your profile!)"
+        reply: "Hello! I am Alex, your AI assistant for What's Up Chat Online. How can I help you today?"
       });
     }
 
+    const targetLang = appLanguage || 'Korean';
     const systemInstruction = `You are Alex System, a friendly, intelligent, and helpful AI assistant built directly into What's Up Chat Online. 
 What's Up Chat Online is a real-time messaging app featuring emerald green and dark slate themes, a Gem currency economy (#cash command), custom group chats, an emoticon marketplace, and AI safety monitoring.
-Respond in a warm, concise, and helpful manner. If the user asks about app features (like Gem transfers, groups, themes, or admin privileges), explain them clearly.`;
+Respond in a warm, concise, and helpful manner in ${targetLang}. ALWAYS reply in ${targetLang} unless the user explicitly requests another language. If the user asks about app features (like Gem transfers, groups, themes, or admin privileges), explain them clearly in ${targetLang}.`;
 
     const contents = [];
     if (Array.isArray(history)) {
@@ -54,7 +55,7 @@ Respond in a warm, concise, and helpful manner. If the user asks about app featu
     contents.push({ role: "user", parts: [{ text: prompt }] });
 
     const response = await ai.models.generateContent({
-      model: "gemini-3.6-flash",
+      model: "gemini-3.1-flash-lite",
       contents,
       config: {
         systemInstruction,
@@ -84,7 +85,7 @@ app.post("/api/translate", async (req, res) => {
     }
 
     const response = await ai.models.generateContent({
-      model: "gemini-3.6-flash",
+      model: "gemini-3.1-flash-lite",
       contents: `Translate the following text into ${targetLang}. Return ONLY the translated string without quotes or explanation:\n\n${text}`,
       config: {
         temperature: 0.2,
@@ -94,8 +95,8 @@ app.post("/api/translate", async (req, res) => {
 
     res.json({ translatedText: response.text?.trim() || text });
   } catch (error) {
-    console.error("Translation Error:", error);
-    res.json({ translatedText: req.body.text });
+    console.warn("Translation Rate Limit / Error (using original text):", error);
+    res.json({ translatedText: req.body.text || "" });
   }
 });
 
@@ -176,7 +177,7 @@ Keep non-profane words intact.
 Return ONLY the sanitized text string. Do not output explanations, quotes, or markdown format.`;
 
     const response = await ai.models.generateContent({
-      model: "gemini-3.6-flash",
+      model: "gemini-3.1-flash-lite",
       contents: text,
       config: {
         systemInstruction,

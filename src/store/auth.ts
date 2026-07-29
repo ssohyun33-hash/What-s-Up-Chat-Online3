@@ -9,6 +9,7 @@ interface AuthState {
   profile: UserProfile | null;
   loading: boolean;
   init: () => void;
+  loginAsGuest: () => void;
   updateProfileData: (data: Partial<UserProfile>) => Promise<void>;
 }
 
@@ -18,6 +19,9 @@ export const useAuth = create<AuthState>((set, get) => ({
   loading: true,
   init: () => {
     onAuthStateChanged(auth, async (user) => {
+      // If already set as guest user, do not overwrite unless signed in via auth
+      if (get().profile?.is_guest && !user) return;
+
       if (user) {
         set({ user, loading: true });
         
@@ -81,10 +85,37 @@ export const useAuth = create<AuthState>((set, get) => ({
             }
             set({ profile: newUser, loading: false });
           }
+        }, (err) => {
+          console.warn("User profile snapshot error caught:", err);
+          set({ loading: false });
         });
       } else {
         set({ user: null, profile: null, loading: false });
       }
+    });
+  },
+  loginAsGuest: () => {
+    const guestNum = Math.floor(100 + Math.random() * 900);
+    const guestUid = `guest_${Date.now()}_${guestNum}`;
+    const guestProfile: UserProfile = {
+      uid: guestUid,
+      email: `guest${guestNum}@whatsup.guest`,
+      display_name: `Guest ${guestNum}`,
+      photo_url: `https://api.dicebear.com/7.x/bottts/svg?seed=${guestUid}`,
+      bio: 'Exploring What\'s Up Chat as Guest (Test Mode)',
+      role: 'user',
+      gems_balance: 0,
+      language_preference: 'auto',
+      theme_preference: 'dark',
+      real_time_protection_enabled: true,
+      global_announcements_enabled: true,
+      is_banned: false,
+      is_guest: true
+    };
+    set({
+      user: { uid: guestUid, email: guestProfile.email } as any,
+      profile: guestProfile,
+      loading: false
     });
   },
   updateProfileData: async (data: Partial<UserProfile>) => {

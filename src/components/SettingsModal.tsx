@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useAuth } from '../store/auth';
-import { X, Sun, Moon, Shield, Bell, Globe, User, Sparkles, Check } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { LANGUAGES, AppLanguage } from '../lib/i18n';
+import { X, Sun, Moon, Shield, Bell, Globe, User, Sparkles, Check, Laptop } from 'lucide-react';
 import { cn } from '../lib/utils';
 
 interface SettingsModalProps {
@@ -11,6 +13,7 @@ interface SettingsModalProps {
 
 export function SettingsModal({ isOpen, onClose, isLight }: SettingsModalProps) {
   const { profile, updateProfileData } = useAuth();
+  const { language, setLanguage, requestDesktopNotifs, desktopNotifPermission, showNotification, t } = useApp();
   const [displayName, setDisplayName] = useState(profile?.display_name || '');
   const [bio, setBio] = useState(profile?.bio || '');
   const [saved, setSaved] = useState(false);
@@ -30,6 +33,16 @@ export function SettingsModal({ isOpen, onClose, isLight }: SettingsModalProps) 
   const toggleTheme = (theme: 'dark' | 'light') => {
     updateProfileData({ theme_preference: theme });
   };
+
+  const handleEnableDesktopNotifs = async () => {
+    const success = await requestDesktopNotifs();
+    if (success) {
+      showNotification("Desktop Notifications Enabled 🔔", "System pop-up notifications will now appear outside the app on your desktop!", "success");
+    } else {
+      showNotification("Desktop Notifications Notice", "System notifications are disabled or unsupported in this browser environment.", "warning");
+    }
+  };
+
 
   const languages = [
     { code: 'auto', name: 'Auto-Detect' },
@@ -185,27 +198,59 @@ export function SettingsModal({ isOpen, onClose, isLight }: SettingsModalProps) 
             </div>
           </div>
 
-          {/* Translation */}
-          <div className="space-y-3 pt-2 border-t border-slate-700/40">
+          {/* App Language & Outside Notifications */}
+          <div className="space-y-4 pt-2 border-t border-slate-700/40">
             <div className="font-semibold text-sm tracking-wider uppercase text-emerald-500 flex items-center gap-2">
-              <Globe className="w-4 h-4" /> Auto-Translation Engine
+              <Globe className="w-4 h-4" /> {t('app_language')}
             </div>
             <div>
-              <label className={cn("block text-xs font-medium mb-1.5", isLight ? "text-slate-600" : "text-slate-300")}>Preferred Language</label>
-              <select
-                value={profile.language_preference}
-                onChange={(e) => updateProfileData({ language_preference: e.target.value })}
-                className={cn(
-                  "w-full px-3 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/50",
-                  isLight ? "bg-slate-50 border-slate-300" : "bg-[#0F172A] border-slate-700"
-                )}
+              <label className={cn("block text-xs font-medium mb-1.5", isLight ? "text-slate-600" : "text-slate-300")}>Select App Language (앱 인터페이스 언어)</label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {LANGUAGES.map((lang) => {
+                  const isSelected = lang.code === language;
+                  return (
+                    <button
+                      key={lang.code}
+                      type="button"
+                      onClick={() => setLanguage(lang.code as AppLanguage)}
+                      className={`p-3 rounded-xl border flex items-center gap-2 text-xs font-bold transition-all ${
+                        isSelected
+                          ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50 shadow-md ring-1 ring-emerald-500/30'
+                          : isLight
+                          ? 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                          : 'bg-[#0F172A] border-slate-700 text-slate-300 hover:bg-slate-800'
+                      }`}
+                    >
+                      <span className="text-lg">{lang.flag}</span>
+                      <span>{lang.nativeName}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Outside Desktop Pop-up Notifications */}
+            <div className="p-4 rounded-2xl border border-cyan-500/30 bg-cyan-500/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <Laptop className="w-5 h-5 text-cyan-400 mt-0.5 flex-shrink-0" />
+                <div>
+                  <h4 className="text-sm font-bold text-cyan-200">{t('outside_notifications')}</h4>
+                  <p className="text-xs text-cyan-300/80 mt-0.5 leading-relaxed">
+                    System pop-up alerts will appear OUTSIDE the app window on your computer/device desktop!
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleEnableDesktopNotifs}
+                className="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 transition-all shadow-md active:scale-95 flex-shrink-0"
               >
-                {languages.map((lang) => (
-                  <option key={lang.code} value={lang.code}>{lang.name}</option>
-                ))}
-              </select>
+                <Bell className="w-4 h-4" />
+                <span>{desktopNotifPermission === 'granted' ? 'Active Outside' : 'Enable Pop-ups'}</span>
+              </button>
             </div>
           </div>
+
           {/* Privacy Policy */}
           <div className="space-y-3 pt-2 border-t border-slate-700/40">
             <div className="font-semibold text-sm tracking-wider uppercase text-emerald-500 flex items-center gap-2">

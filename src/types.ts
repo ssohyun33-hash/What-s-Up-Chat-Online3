@@ -13,6 +13,7 @@ export interface UserProfile {
   real_time_protection_enabled: boolean;
   global_announcements_enabled: boolean;
   is_banned: boolean;
+  is_guest?: boolean;
   is_verified?: boolean;
   warnings?: number;
   purchased_emoticons?: string[];
@@ -27,6 +28,7 @@ export interface ChatMessage {
   sender_name: string;
   sender_photo_url: string;
   sender_is_verified?: boolean;
+  is_announcement?: boolean;
   text_content: string;
   media_url?: string | null;
   media_type?: "text" | "image" | "video" | "file" | "emoticon";
@@ -65,11 +67,17 @@ export interface GroupChat {
   creator_uid: string;
   members: string[];
   member_roles: Record<string, "owner" | "admin" | "member">;
+  pin_code?: string | null;
   permissions: {
     allow_member_messages: boolean;
     allow_member_media: boolean;
     allow_member_invites: boolean;
   };
+  is_education_mode?: boolean;
+  education_role?: 'teacher' | 'student';
+  hamburger_sections?: { id: string; title: string; content?: string }[];
+  bg_color?: string;
+  bg_image_url?: string;
   host_election?: HostElection;
   last_message?: string;
   last_updated?: any;

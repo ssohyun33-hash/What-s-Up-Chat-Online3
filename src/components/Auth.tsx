@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { signInWithPopup } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
-import { Loader2 } from 'lucide-react';
+import { useAuth } from '../store/auth';
+import { Loader2, UserCheck, Sparkles } from 'lucide-react';
 import { cn } from '../lib/utils';
 
 export function AuthView() {
+  const { loginAsGuest } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -52,7 +54,7 @@ export function AuthView() {
             onClick={handleSignIn}
             disabled={loading}
             className={cn(
-              "w-full flex items-center justify-center gap-3 py-3 px-4 bg-slate-50 text-slate-900 rounded-xl font-medium transition-all",
+              "w-full flex items-center justify-center gap-3 py-3 px-4 bg-slate-50 text-slate-900 rounded-xl font-medium transition-all shadow-md",
               "hover:bg-white focus:ring-4 focus:ring-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
             )}
           >
@@ -70,6 +72,21 @@ export function AuthView() {
               </>
             )}
           </button>
+
+          <div className="relative flex py-1 items-center">
+            <div className="flex-grow border-t border-slate-700"></div>
+            <span className="flex-shrink mx-4 text-xs font-bold text-slate-500 uppercase tracking-widest">or</span>
+            <div className="flex-grow border-t border-slate-700"></div>
+          </div>
+
+          <button
+            onClick={() => loginAsGuest()}
+            className="w-full py-3 px-4 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 active:scale-98 shadow-sm"
+          >
+            <UserCheck className="w-4 h-4" />
+            Guest Mode (Test Mode)
+          </button>
+          <p className="text-[11px] text-slate-400">Guest mode allows instant access to Public Chat with zero sign-up required.</p>
         </div>
       </div>
     </div>

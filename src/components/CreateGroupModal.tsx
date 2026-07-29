@@ -30,6 +30,7 @@ export function CreateGroupModal({ isOpen, onClose, isLight, onGroupCreated }: C
   const [allowMessages, setAllowMessages] = useState(true);
   const [allowMedia, setAllowMedia] = useState(true);
   const [allowInvites, setAllowInvites] = useState(true);
+  const [pinCode, setPinCode] = useState('');
   const [loading, setLoading] = useState(false);
 
   if (!isOpen || !profile) return null;
@@ -117,6 +118,10 @@ export function CreateGroupModal({ isOpen, onClose, isLight, onGroupCreated }: C
           allow_member_media: allowMedia,
           allow_member_invites: allowInvites
         },
+        pin_code: pinCode.trim() || null,
+        hamburger_sections: [
+          { id: `sec_welcome_${Date.now()}`, title: '📢 Welcome & Rules', content: `Welcome to ${groupName.trim()}! Keep discussions respectful and enjoy chatting.` }
+        ],
         created_at: serverTimestamp(),
         last_updated: serverTimestamp()
       });
@@ -239,6 +244,22 @@ export function CreateGroupModal({ isOpen, onClose, isLight, onGroupCreated }: C
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* Optional PIN Code Protection */}
+          <div className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/5 space-y-2">
+            <div className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5" /> Room PIN Code Access (Optional)
+            </div>
+            <div className="text-[11px] text-slate-400">Set a 4-digit PIN code so users must enter the PIN to join this room</div>
+            <input
+              type="text"
+              maxLength={10}
+              placeholder="e.g. 1234 or SECRET (Leave blank for public)"
+              value={pinCode}
+              onChange={(e) => setPinCode(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-700 bg-[#0F172A] text-xs font-mono font-bold tracking-wider"
+            />
           </div>
 
           <div className="space-y-3 pt-2">

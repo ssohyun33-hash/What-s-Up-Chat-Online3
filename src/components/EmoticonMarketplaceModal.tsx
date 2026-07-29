@@ -19,7 +19,18 @@ export function EmoticonMarketplaceModal({ isOpen, onClose, isLight }: EmoticonM
   const [title, setTitle] = useState('');
   const [price, setPrice] = useState('50');
   const [imageUrl, setImageUrl] = useState('');
+  const [extraUrls, setExtraUrls] = useState<string[]>([]);
   const [msg, setMsg] = useState('');
+
+  const handleAddStickerField = () => {
+    setExtraUrls([...extraUrls, '']);
+  };
+
+  const handleExtraUrlChange = (index: number, val: string) => {
+    const updated = [...extraUrls];
+    updated[index] = val;
+    setExtraUrls(updated);
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -28,6 +39,8 @@ export function EmoticonMarketplaceModal({ isOpen, onClose, isLight }: EmoticonM
       const items: EmoticonItem[] = [];
       snapshot.forEach((d) => items.push({ id: d.id, ...d.data() } as EmoticonItem));
       setEmoticons(items);
+    }, (err) => {
+      console.warn("Emoticons snapshot error caught:", err);
     });
     return unsub;
   }, [isOpen]);
@@ -39,6 +52,13 @@ export function EmoticonMarketplaceModal({ isOpen, onClose, isLight }: EmoticonM
     if (!title.trim() || !imageUrl.trim()) return;
 
     try {
+      const allStickers = [
+        { name: `${title.trim()} 1`, url: imageUrl.trim() },
+        ...extraUrls
+          .filter((u) => u.trim().length > 0)
+          .map((u, i) => ({ name: `${title.trim()} ${i + 2}`, url: u.trim() }))
+      ];
+
       await addDoc(collection(db, 'emoticons'), {
         emoticon_id: Date.now().toString(),
         creator_uid: profile.uid,
@@ -49,16 +69,13 @@ export function EmoticonMarketplaceModal({ isOpen, onClose, isLight }: EmoticonM
         format: 'png',
         price_in_gems: parseInt(price, 10) || 50,
         total_sales: 0,
-        stickers: [
-          { name: title.trim() + " 1", url: imageUrl.trim() },
-          { name: title.trim() + " 2", url: imageUrl.trim() + '?variant=2' },
-          { name: title.trim() + " 3", url: imageUrl.trim() + '?variant=3' }
-        ],
+        stickers: allStickers,
         created_at: serverTimestamp()
       });
-      setMsg('Sticker published to Marketplace!');
+      setMsg(`Sticker pack with ${allStickers.length} stickers published to Marketplace!`);
       setTitle('');
       setImageUrl('');
+      setExtraUrls([]);
       setShowUpload(false);
     } catch (err: any) {
       setMsg(`Error: ${err.message}`);
@@ -167,22 +184,52 @@ export function EmoticonMarketplaceModal({ isOpen, onClose, isLight }: EmoticonM
               />
               <input
                 type="url"
-                placeholder="Pack Cover Image URL"
+                placeholder="Primary Sticker / Pack Cover Image URL"
                 value={imageUrl}
                 onChange={(e) => setImageUrl(e.target.value)}
                 className="w-full px-3.5 py-2 rounded-lg border border-slate-700 bg-[#1E293B] text-xs"
               />
-              <div className="flex gap-3">
-                <input
-                  type="number"
-                  placeholder="Price in Gems"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  className="w-32 px-3.5 py-2 rounded-lg border border-slate-700 bg-[#1E293B] text-xs"
-                />
-                <button type="submit" className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs">
-                  Publish to Marketplace
+
+              {extraUrls.map((url, i) => (
+                <div key={i} className="flex gap-2">
+                  <input
+                    type="url"
+                    placeholder={`Sticker #${i + 2} Image URL`}
+                    value={url}
+                    onChange={(e) => handleExtraUrlChange(i, e.target.value)}
+                    className="flex-1 px-3.5 py-2 rounded-lg border border-slate-700 bg-[#1E293B] text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setExtraUrls(extraUrls.filter((_, idx) => idx !== i))}
+                    className="px-2.5 py-1 bg-red-600/30 text-red-400 rounded-lg text-xs font-bold hover:bg-red-600 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={handleAddStickerField}
+                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 rounded-lg text-xs font-bold flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" /> + Add Another Sticker Image
                 </button>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    placeholder="Price (Gems)"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    className="w-28 px-3 py-1.5 rounded-lg border border-slate-700 bg-[#1E293B] text-xs"
+                  />
+                  <button type="submit" className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs">
+                    Publish Pack
+                  </button>
+                </div>
               </div>
             </form>
           )}

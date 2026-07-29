@@ -3,8 +3,10 @@ import { UserProfile } from '../types';
 import { X, MessageSquare, UserPlus, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../store/auth';
+import { useApp } from '../context/AppContext';
 import { addDoc, collection, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+
 
 interface UserProfileDrawerProps {
   user: UserProfile | null;
@@ -16,8 +18,10 @@ interface UserProfileDrawerProps {
 
 export function UserProfileDrawer({ user, isOpen, onClose, isLight, onOpenDM }: UserProfileDrawerProps) {
   const { profile: currentUser } = useAuth();
+  const { showNotification } = useApp();
 
   if (!isOpen || !user) return null;
+
 
   const handleStartDM = async () => {
     if (!currentUser) return;
@@ -61,11 +65,13 @@ export function UserProfileDrawer({ user, isOpen, onClose, isLight, onOpenDM }: 
         status: 'pending',
         updated_at: serverTimestamp()
       });
-      alert('Friend request sent!');
+      showNotification('Friend Request', 'Friend request sent successfully!', 'success');
     } catch (e) {
       console.error(e);
+      showNotification('Friend Request Error', 'Failed to send friend request.', 'error');
     }
   };
+
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs transition-opacity animate-in fade-in duration-200">

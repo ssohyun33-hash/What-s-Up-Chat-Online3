@@ -46,6 +46,8 @@ export function AdminDashboard({ isOpen, onClose, isLight }: AdminDashboardProps
         uList.push({ uid: d.id, ...d.data() } as UserProfile);
       });
       setUsersList(uList);
+    }, (err) => {
+      console.warn("Users snapshot error caught:", err);
     });
 
     // Load appeals / bans
@@ -53,6 +55,8 @@ export function AdminDashboard({ isOpen, onClose, isLight }: AdminDashboardProps
       const records: BanRecord[] = [];
       snapshot.forEach((d) => records.push({ id: d.id, ...d.data() } as BanRecord));
       setAppeals(records);
+    }, (err) => {
+      console.warn("Appeals snapshot error caught:", err);
     });
 
     // Load global settings
@@ -60,6 +64,8 @@ export function AdminDashboard({ isOpen, onClose, isLight }: AdminDashboardProps
       if (docSnap.exists()) {
         setFilterEnabled(docSnap.data().filter_enabled ?? true);
       }
+    }, (err) => {
+      console.warn("Settings snapshot error caught:", err);
     });
 
     return () => {
@@ -685,32 +691,58 @@ export function AdminDashboard({ isOpen, onClose, isLight }: AdminDashboardProps
                 </div>
               )}
 
-              {/* Clear Public Chat */}
-              <button
-                onClick={async () => {
-                  if (!confirm("Are you sure you want to clear the public chat messages?")) return;
-                  try {
-                    const snap = await getDocs(query(collection(db, 'public_chat', 'messages', 'items')));
-                    let deleted = 0;
-                    snap.forEach((d) => {
-                      try {
-                        updateDoc(doc(db, 'public_chat', 'messages', 'items', d.id), {
-                          text_content: '[Message deleted by Admin]',
-                          media_url: null
-                        });
+              {/* Clear Public Chat & Save History */}
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const snap = await getDocs(query(collection(db, 'public_chat', 'messages', 'items')));
+                      let textDump = `=== WHAT'S UP CHAT PUBLIC STREAM HISTORY BACKUP ===\nSaved At: ${new Date().toLocaleString()}\n\n`;
+                      snap.forEach((d) => {
+                        const data = d.data();
+                        textDump += `[${data.sender_name || data.sender_email || 'User'}]: ${data.text_content || ''}\n`;
+                      });
+                      const blob = new Blob([textDump], { type: 'text/plain;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `PublicChatHistory_${Date.now()}.txt`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      showStatus(`Public Chat History saved as file download!`);
+                    } catch (e: any) {
+                      showStatus(`Error saving history: ${e.message}`);
+                    }
+                  }}
+                  className="px-3 py-2 bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5"
+                >
+                  📥 Save History First
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!confirm("Are you sure you want to completely delete all public chat messages? (This removes them completely without 'deleted by admin' text)")) return;
+                    try {
+                      const { deleteDoc, doc } = await import('firebase/firestore');
+                      const snap = await getDocs(query(collection(db, 'public_chat', 'messages', 'items')));
+                      let deleted = 0;
+                      for (const d of snap.docs) {
+                        await deleteDoc(doc(db, 'public_chat', 'messages', 'items', d.id)).catch(() => {});
                         deleted++;
-                      } catch (e) {}
-                    });
-                    showStatus(`Cleared ${deleted} messages from Public Chat.`);
-                  } catch (e: any) {
-                    showStatus(`Error: ${e.message}`);
-                  }
-                }}
-                className="p-3 bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 font-bold rounded-xl text-xs transition-colors flex items-center justify-between"
-              >
-                <span>Clear Public Stream History</span>
-                <Trash2 className="w-4 h-4" />
-              </button>
+                      }
+                      showStatus(`Completely purged ${deleted} messages from Public Stream.`);
+                    } catch (e: any) {
+                      showStatus(`Error: ${e.message}`);
+                    }
+                  }}
+                  className="flex-1 p-3 bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 font-bold rounded-xl text-xs transition-colors flex items-center justify-between"
+                >
+                  <span>Clear Public Stream History</span>
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
 

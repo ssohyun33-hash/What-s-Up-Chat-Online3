@@ -51,6 +51,8 @@ export function MainLayout() {
            setLatestAnnouncement({ id: doc.id, title: data.title, content: data.content });
         }
       }
+    }, (err) => {
+      console.warn("Announcements snapshot error caught:", err);
     });
     return unsub;
   }, [profile?.real_time_protection_enabled, dismissedAnnouncements]);

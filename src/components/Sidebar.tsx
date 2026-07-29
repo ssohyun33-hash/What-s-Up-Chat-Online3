@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../store/auth';
-import { Search, Users, MessageSquare, Plus, LogOut, Settings, ShieldAlert, ShoppingBag, Bot, UserCheck, Check, X, Ban, Sparkles } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { LanguageSelector } from './LanguageSelector';
+import { Search, Users, MessageSquare, Plus, LogOut, Settings, ShieldAlert, ShoppingBag, Bot, UserCheck, Check, X, Ban, Sparkles, Lock, Key, Globe } from 'lucide-react';
 import { auth, db } from '../lib/firebase';
 import { collection, query, where, onSnapshot, getDocs, doc, setDoc, updateDoc, deleteDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { DirectChat, GroupChat, FriendRequest, UserProfile } from '../types';
 import { cn } from '../lib/utils';
+
 
 interface SidebarProps {
   isLight: boolean;
@@ -34,6 +37,7 @@ export function Sidebar({
   onOpenUserProfile
 }: SidebarProps) {
   const { profile } = useAuth();
+  const { showNotification, t } = useApp();
   const [searchQuery, setSearchQuery] = useState('');
   const [directChats, setDirectChats] = useState<DirectChat[]>([]);
   const [groupChats, setGroupChats] = useState<GroupChat[]>([]);
@@ -41,6 +45,69 @@ export function Sidebar({
   const [addFriendEmail, setAddFriendEmail] = useState('');
   const [showAddFriend, setShowAddFriend] = useState(false);
   const [addFriendMsg, setAddFriendMsg] = useState('');
+
+  // Join Room with PIN Modal state
+  const [showJoinPinModal, setShowJoinPinModal] = useState(false);
+  const [joinRoomName, setJoinRoomName] = useState('');
+  const [joinPinInput, setJoinPinInput] = useState('');
+  const [joinPinError, setJoinPinError] = useState('');
+  const [joinPinLoading, setJoinPinLoading] = useState(false);
+
+  const handleJoinWithPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile || !joinRoomName.trim()) return;
+
+    setJoinPinLoading(true);
+    setJoinPinError('');
+
+    try {
+      // Find group chat by name or doc ID
+      const allGroupsSnap = await getDocs(collection(db, 'group_chats'));
+      let targetDoc: any = null;
+
+      allGroupsSnap.forEach((d) => {
+        const data = d.data();
+        if (
+          d.id === joinRoomName.trim() ||
+          data.group_id === joinRoomName.trim() ||
+          data.group_name?.toLowerCase() === joinRoomName.trim().toLowerCase()
+        ) {
+          targetDoc = { id: d.id, ...data };
+        }
+      });
+
+      if (!targetDoc) {
+        setJoinPinError('Room not found. Check the room name or ID.');
+        setJoinPinLoading(false);
+        return;
+      }
+
+      // Check PIN
+      if (targetDoc.pin_code && targetDoc.pin_code !== joinPinInput.trim()) {
+        setJoinPinError('Incorrect Room PIN Code!');
+        setJoinPinLoading(false);
+        return;
+      }
+
+      // Add user to members
+      const updatedMembers = Array.from(new Set([...(targetDoc.members || []), profile.uid]));
+      await updateDoc(doc(db, 'group_chats', targetDoc.id), {
+        members: updatedMembers,
+        [`member_roles.${profile.uid}`]: targetDoc.creator_uid === profile.uid ? 'owner' : (targetDoc.member_roles?.[profile.uid] || 'member'),
+        last_updated: serverTimestamp()
+      });
+
+      setJoinRoomName('');
+      setJoinPinInput('');
+      setShowJoinPinModal(false);
+      onSelectGroup(targetDoc.id, targetDoc.group_name);
+    } catch (err: any) {
+      console.error('Error joining room with PIN:', err);
+      setJoinPinError(err.message || 'Failed to join room');
+    } finally {
+      setJoinPinLoading(false);
+    }
+  };
 
   // Listen to user's direct chats
   useEffect(() => {
@@ -53,6 +120,8 @@ export function Sidebar({
       const chats: DirectChat[] = [];
       snapshot.forEach((d) => chats.push({ id: d.id, ...d.data() } as DirectChat));
       setDirectChats(chats);
+    }, (err) => {
+      console.warn("Direct chats snapshot error caught:", err);
     });
     return unsub;
   }, [profile]);
@@ -68,6 +137,8 @@ export function Sidebar({
       const groups: GroupChat[] = [];
       snapshot.forEach((d) => groups.push({ id: d.id, ...d.data() } as GroupChat));
       setGroupChats(groups);
+    }, (err) => {
+      console.warn("Group chats snapshot error caught:", err);
     });
     return unsub;
   }, [profile]);
@@ -84,6 +155,8 @@ export function Sidebar({
       const reqs: FriendRequest[] = [];
       snapshot.forEach((d) => reqs.push({ id: d.id, ...d.data() } as FriendRequest));
       setFriendRequests(reqs);
+    }, (err) => {
+      console.warn("Friend requests snapshot error caught:", err);
     });
     return unsub;
   }, [profile]);
@@ -152,51 +225,64 @@ export function Sidebar({
       isLight ? "bg-white border-slate-200 text-slate-900" : "bg-[#111B21] border-slate-800 text-slate-100"
     )}>
       {/* Top Profile Header */}
-      <div className={cn("p-4 flex items-center justify-between border-b", isLight ? "border-slate-200" : "border-slate-800")}>
+      <div className={cn("p-3.5 flex items-center justify-between border-b gap-2", isLight ? "border-slate-200" : "border-slate-800")}>
         <button 
           onClick={() => profile && onOpenUserProfile(profile)}
-          className="flex items-center gap-3 text-left hover:opacity-80 transition-opacity"
+          className="flex items-center gap-2.5 text-left hover:opacity-80 transition-opacity min-w-0 flex-1"
         >
-          <img src={profile?.photo_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=fallback'} alt="Profile" className="w-10 h-10 rounded-full border border-emerald-500/40 object-cover" />
-          <div>
-            <div className="font-semibold text-sm truncate max-w-[120px]">{profile?.display_name}</div>
-            <div className="text-xs text-amber-400 font-bold flex items-center gap-1">
+          <img src={profile?.photo_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=fallback'} alt="Profile" className="w-9 h-9 rounded-full border border-emerald-500/40 object-cover flex-shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold text-xs truncate max-w-[95px]">{profile?.display_name}</div>
+            <div className="text-[11px] text-amber-400 font-bold flex items-center gap-0.5 truncate">
               <span>💎</span>
-              {profile?.gems_balance === 999999999999 ? '∞' : (profile?.gems_balance ?? 100).toLocaleString()}
+              <span>{profile?.gems_balance === 999999999999 ? '∞' : (profile?.gems_balance ?? 100).toLocaleString()}</span>
             </div>
           </div>
         </button>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <LanguageSelector compact={true} />
+
           {profile?.role === 'admin' && (
             <button
               onClick={onOpenAdmin}
               title="Admin Control Dashboard"
-              className="p-2 rounded-full hover:bg-amber-500/20 text-amber-400 transition-colors"
+              className="p-1.5 rounded-full hover:bg-amber-500/20 text-amber-400 transition-colors"
             >
-              <ShieldAlert className="w-5 h-5" />
+              <ShieldAlert className="w-4 h-4" />
             </button>
           )}
           <button
-            onClick={onOpenEmoticons}
-            title="Sticker Marketplace"
-            className={cn("p-2 rounded-full transition-colors", isLight ? "hover:bg-slate-100 text-slate-600" : "hover:bg-slate-800 text-slate-300")}
+            onClick={() => {
+              if (profile?.is_guest) {
+                showNotification("Guest Mode Notice", "Sticker Marketplace is unavailable for guest test accounts.", "warning");
+                return;
+              }
+              onOpenEmoticons();
+            }}
+            title={profile?.is_guest ? "Shop disabled in Guest Mode" : t('marketplace')}
+            className={cn(
+              "p-1.5 rounded-full transition-colors relative",
+              isLight ? "hover:bg-slate-100 text-slate-600" : "hover:bg-slate-800 text-slate-300",
+              profile?.is_guest && "opacity-50 cursor-not-allowed"
+            )}
           >
-            <ShoppingBag className="w-5 h-5" />
+            <ShoppingBag className="w-4 h-4" />
           </button>
           <button
             onClick={onOpenSettings}
-            title="Settings"
-            className={cn("p-2 rounded-full transition-colors", isLight ? "hover:bg-slate-100 text-slate-600" : "hover:bg-slate-800 text-slate-300")}
+            title={t('settings')}
+            className={cn("p-1.5 rounded-full transition-colors", isLight ? "hover:bg-slate-100 text-slate-600" : "hover:bg-slate-800 text-slate-300")}
           >
-            <Settings className="w-5 h-5" />
+            <Settings className="w-4 h-4" />
           </button>
+
           <button
             onClick={() => auth.signOut()}
             title="Sign Out"
-            className={cn("p-2 rounded-full transition-colors", isLight ? "hover:bg-slate-100 text-slate-600" : "hover:bg-slate-800 text-slate-300")}
+            className={cn("p-1.5 rounded-full transition-colors", isLight ? "hover:bg-slate-100 text-slate-600" : "hover:bg-slate-800 text-slate-300")}
           >
-            <LogOut className="w-5 h-5" />
+            <LogOut className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -207,7 +293,7 @@ export function Sidebar({
           <Search className="w-4 h-4 flex-shrink-0 text-slate-400" />
           <input
             type="text"
-            placeholder="Search channels & friends..."
+            placeholder={t('search_chats')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="bg-transparent border-none focus:outline-none w-full text-xs placeholder-slate-500"
@@ -220,7 +306,7 @@ export function Sidebar({
         {/* Public Channels */}
         <div>
           <div className={cn("text-[11px] font-bold tracking-wider uppercase mb-1.5 px-2", isLight ? "text-slate-500" : "text-slate-400")}>
-            PUBLIC CHANNELS
+            {t('public_channels')}
           </div>
           <button
             onClick={onSelectPublic}
@@ -235,8 +321,8 @@ export function Sidebar({
               #
             </div>
             <div className="flex-1 text-left min-w-0">
-              <div className="font-semibold text-sm truncate"># Public Community Stream</div>
-              <div className={cn("text-xs truncate", isLight ? "text-slate-500" : "text-slate-400")}>Live stream & gem tipping</div>
+              <div className="font-semibold text-sm truncate">{t('public_community_stream')}</div>
+              <div className={cn("text-xs truncate", isLight ? "text-slate-500" : "text-slate-400")}>{t('public_community_desc')}</div>
             </div>
           </button>
         </div>
@@ -244,29 +330,31 @@ export function Sidebar({
         {/* Direct Messages & Alex AI */}
         <div>
           <div className="flex items-center justify-between mb-1.5 px-2">
-            <span className={cn("text-[11px] font-bold tracking-wider uppercase", isLight ? "text-slate-500" : "text-slate-400")}>
-              DIRECT MESSAGES
+            <span className={cn("text-[11px] font-bold tracking-wider uppercase flex items-center gap-1", isLight ? "text-slate-500" : "text-slate-400")}>
+              {t('direct_messages')} {profile?.is_guest && <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-400">{t('locked_in_guest')}</span>}
             </span>
-            <button
-              onClick={() => setShowAddFriend(!showAddFriend)}
-              className={cn("p-1 rounded-md transition-colors", isLight ? "hover:bg-slate-200 text-slate-600" : "hover:bg-slate-800 text-slate-400")}
-              title="Add Friend by Email"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
+            {!profile?.is_guest && (
+              <button
+                onClick={() => setShowAddFriend(!showAddFriend)}
+                className={cn("p-1 rounded-md transition-colors", isLight ? "hover:bg-slate-200 text-slate-600" : "hover:bg-slate-800 text-slate-400")}
+                title={t('add_friend')}
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
           {showAddFriend && (
             <form onSubmit={handleAddFriendSubmit} className="mb-3 p-2.5 rounded-xl border border-slate-700 bg-[#1E293B] space-y-2">
               <input
                 type="email"
-                placeholder="Friend's email address..."
+                placeholder={t('friend_email_ph')}
                 value={addFriendEmail}
                 onChange={(e) => setAddFriendEmail(e.target.value)}
                 className="w-full px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0F172A] text-xs text-white"
               />
               <button type="submit" className="w-full py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold">
-                Send Friend Request
+                {t('send_friend_req')}
               </button>
               {addFriendMsg && <div className="text-[10px] text-emerald-400">{addFriendMsg}</div>}
             </form>
@@ -348,16 +436,66 @@ export function Sidebar({
         <div>
           <div className="flex items-center justify-between mb-1.5 px-2">
             <span className={cn("text-[11px] font-bold tracking-wider uppercase", isLight ? "text-slate-500" : "text-slate-400")}>
-              GROUP CHATS
+              {t('group_chats')}
             </span>
-            <button
-              onClick={onOpenCreateGroup}
-              className={cn("p-1 rounded-md transition-colors", isLight ? "hover:bg-slate-200 text-slate-600" : "hover:bg-slate-800 text-slate-400")}
-              title="Create Custom Group Chat"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setShowJoinPinModal(true)}
+                className="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[10px] font-bold flex items-center gap-1 hover:bg-amber-500/30 transition-all"
+                title={t('join_pin')}
+              >
+                <Key className="w-3 h-3 text-amber-400" /> {t('join_pin')}
+              </button>
+              <button
+                onClick={onOpenCreateGroup}
+                className={cn("p-1 rounded-md transition-colors", isLight ? "hover:bg-slate-200 text-slate-600" : "hover:bg-slate-800 text-slate-400")}
+                title={t('create_group')}
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
           </div>
+
+          {/* Join Room with PIN Modal */}
+          {showJoinPinModal && (
+            <div className="mb-3 p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 space-y-2 animate-in fade-in duration-200">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-bold text-amber-400 flex items-center gap-1">
+                  <Key className="w-3.5 h-3.5" /> {t('join_pin')}
+                </div>
+                <button onClick={() => setShowJoinPinModal(false)} className="text-slate-400 hover:text-white">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <form onSubmit={handleJoinWithPin} className="space-y-2">
+                <input
+                  type="text"
+                  placeholder={t('room_name_id')}
+                  value={joinRoomName}
+                  onChange={(e) => setJoinRoomName(e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-700 bg-[#0F172A] text-xs text-white"
+                />
+                <input
+                  type="text"
+                  placeholder={t('enter_pin')}
+                  value={joinPinInput}
+                  onChange={(e) => setJoinPinInput(e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-700 bg-[#0F172A] text-xs font-mono font-bold text-amber-300"
+                />
+                <button
+                  type="submit"
+                  disabled={joinPinLoading || !joinRoomName.trim()}
+                  className="w-full py-1.5 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1 disabled:opacity-50"
+                >
+                  <Key className="w-3.5 h-3.5" />
+                  {joinPinLoading ? "..." : t('unlock_join')}
+                </button>
+                {joinPinError && (
+                  <p className="text-[10px] font-semibold text-red-400">{joinPinError}</p>
+                )}
+              </form>
+            </div>
+          )}
 
           {groupChats.map((group) => (
             <button
@@ -374,7 +512,14 @@ export function Sidebar({
                 <Users className="w-5 h-5 text-emerald-400" />
               </div>
               <div className="flex-1 text-left min-w-0">
-                <div className="font-semibold text-sm truncate">{group.group_name}</div>
+                <div className="font-semibold text-sm truncate flex items-center gap-1.5">
+                  <span className="truncate">{group.group_name}</span>
+                  {group.pin_code && (
+                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center gap-0.5 flex-shrink-0">
+                      <Lock className="w-2.5 h-2.5" /> PIN
+                    </span>
+                  )}
+                </div>
                 <div className={cn("text-xs truncate", isLight ? "text-slate-500" : "text-slate-400")}>{group.members.length} members</div>
               </div>
             </button>
