@@ -145,10 +145,12 @@ export const CallManager: React.FC<CallManagerProps> = ({
           localStreamRef.current = stream;
           if (localVideoRef.current) {
             localVideoRef.current.srcObject = stream;
+            localVideoRef.current.play().catch(() => {});
           }
           if (remoteVideoRef.current && isVideoCall) {
             // For live preview in this single app instance, attach same or mirror stream
             remoteVideoRef.current.srcObject = stream;
+            remoteVideoRef.current.play().catch(() => {});
           }
         })
         .catch((err) => {

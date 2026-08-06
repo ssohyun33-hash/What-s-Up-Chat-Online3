@@ -120,6 +120,7 @@ export function ChatWindow({
 
   // Group Chat Hamburger Drawer & AI Customizer States
   const [showHamburgerDrawer, setShowHamburgerDrawer] = useState(false);
+  const [showRoomInfo, setShowRoomInfo] = useState(false);
   const [aiCustomPrompt, setAiCustomPrompt] = useState('');
   const [aiCustomLoading, setAiCustomLoading] = useState(false);
   const [newSectionTitle, setNewSectionTitle] = useState('');
@@ -157,10 +158,11 @@ export function ChatWindow({
   // Auto-translate incoming messages when Auto-Translator is active
   useEffect(() => {
     if (isAutoTranslate && messages.length > 0) {
-      const lastMsg = messages[messages.length - 1];
-      if (lastMsg && lastMsg.id && lastMsg.text_content && !translations[lastMsg.id] && !translatingIds[lastMsg.id]) {
-        handleTranslateMessage(lastMsg.id, lastMsg.text_content);
-      }
+      messages.forEach(m => {
+        if (m.id && m.text_content && !translations[m.id] && !translatingIds[m.id]) {
+          handleTranslateMessage(m.id, m.text_content);
+        }
+      });
     }
   }, [messages, isAutoTranslate]);
 
@@ -1153,12 +1155,13 @@ export function ChatWindow({
       <div className="absolute inset-0 z-0 opacity-[0.05] pointer-events-none bg-[url('https://static.whatsapp.net/rsrc.php/v3/yO/r/FSyIOvvSPeq.png')]" style={{ backgroundRepeat: 'repeat' }} />
 
       {/* Header */}
-      <div className={cn("h-16 flex-shrink-0 flex items-center justify-between px-4 sm:px-6 border-b z-10", isLight ? "bg-[#F0F2F5] border-slate-200" : "bg-[#202C33] border-[#2A3942]")}>
+      <div className={cn("relative h-16 flex-shrink-0 flex items-center justify-between px-4 sm:px-6 border-b z-20", isLight ? "bg-[#F0F2F5] border-slate-200" : "bg-[#202C33] border-[#2A3942]")}>
         <div className="flex items-center gap-3">
           {onOpenSidebar && (
              <button
                onClick={onOpenSidebar}
                className={cn("p-2 -ml-2 rounded-full transition-colors md:hidden", isLight ? "hover:bg-slate-200 text-slate-600" : "hover:bg-[#2A3942] text-slate-300")}
+               title="Open Menu"
              >
                <Menu className="w-5 h-5" />
              </button>
@@ -1179,6 +1182,15 @@ export function ChatWindow({
           <div className="min-w-0 flex-1">
             <h2 className="font-bold text-sm sm:text-base flex items-center gap-1.5 truncate">
               <span>{activeChatType === 'public' ? `# ${t('public_community_stream')}` : activeChatTitle}</span>
+              {activeChatType === 'group' && groupChatData?.permanent_id && (
+                <button 
+                  onClick={() => setShowRoomInfo(true)}
+                  className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-400 hover:bg-amber-500/30 border border-amber-500/30 flex-shrink-0 transition-colors"
+                  title="Show Room QR & PIN"
+                >
+                  ID: {groupChatData.permanent_id}
+                </button>
+              )}
               {activeChatId === 'alex_system_ai' && (
                 <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 hidden sm:inline-block flex-shrink-0">AI ASSISTANT</span>
               )}
@@ -1191,167 +1203,332 @@ export function ChatWindow({
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Per-Room Alert Toggle Button */}
-          <button
-            onClick={toggleMuteRoom}
-            className={cn(
-              "px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm",
-              !isRoomMuted
-                ? (isLight ? "bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100" : "bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20")
-                : (isLight ? "bg-red-50 border-red-300 text-red-700 hover:bg-red-100" : "bg-red-500/10 border-red-500/30 text-red-400 hover:bg-red-500/20")
-            )}
-            title={!isRoomMuted ? "Alerts ACTIVE for this room. Click to disable." : "Alerts MUTED for this room. Click to enable."}
-          >
-            {!isRoomMuted ? <Bell className="w-4 h-4 text-emerald-400" /> : <BellOff className="w-4 h-4 text-red-400" />}
-            <span className="hidden md:inline font-bold">
-              {!isRoomMuted ? t('alerts_on') : t('alerts_off')}
-            </span>
-          </button>
+          <div className="hidden xl:flex items-center gap-2">
+            {/* Desktop Controls */}
+            {(() => {
+              const controls = (
+                <>
+                  {/* Per-Room Alert Toggle Button */}
+                  <button
+                    onClick={toggleMuteRoom}
+                    className={cn(
+                      "px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm",
+                      !isRoomMuted
+                        ? (isLight ? "bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100" : "bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20")
+                        : (isLight ? "bg-red-50 border-red-300 text-red-700 hover:bg-red-100" : "bg-red-500/10 border-red-500/30 text-red-400 hover:bg-red-500/20")
+                    )}
+                    title={!isRoomMuted ? "Alerts ACTIVE for this room. Click to disable." : "Alerts MUTED for this room. Click to enable."}
+                  >
+                    {!isRoomMuted ? <Bell className="w-4 h-4 text-emerald-400" /> : <BellOff className="w-4 h-4 text-red-400" />}
+                    <span className="hidden md:inline font-bold">
+                      {!isRoomMuted ? t('alerts_on') : t('alerts_off')}
+                    </span>
+                  </button>
 
-          {/* Save History for Public Chat */}
-          {activeChatType === 'public' && (
-            <button
-              onClick={() => {
-                let textDump = `=== WHAT'S UP CHAT PUBLIC STREAM HISTORY BACKUP ===\nSaved At: ${new Date().toLocaleString()}\n\n`;
-                messages.forEach((m) => {
-                  textDump += `[${m.sender_name || m.sender_email || 'User'}]: ${m.text_content || ''}\n`;
-                });
-                const blob = new Blob([textDump], { type: 'text/plain;charset=utf-8' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `PublicChatHistory_${Date.now()}.txt`;
-                a.click();
-                URL.revokeObjectURL(url);
-              }}
-              className={cn(
-                "px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm bg-blue-600/20 text-blue-400 border-blue-500/30 hover:bg-blue-600/30",
-                isLight && "bg-blue-50 text-blue-700 border-blue-200"
-              )}
-              title="Save Public Stream Chat History to local text file"
-            >
-              <Download className="w-4 h-4" />
-              <span className="hidden sm:inline">{t('save_history')}</span>
-            </button>
-          )}
+                  {/* Save History for Public Chat */}
+                  {activeChatType === 'public' && (
+                    <button
+                      onClick={() => {
+                        let textDump = `=== WHAT'S UP CHAT PUBLIC STREAM HISTORY BACKUP ===\nSaved At: ${new Date().toLocaleString()}\n\n`;
+                        messages.forEach((m) => {
+                          textDump += `[${m.sender_name || m.sender_email || 'User'}]: ${m.text_content || ''}\n`;
+                        });
+                        const blob = new Blob([textDump], { type: 'text/plain;charset=utf-8' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `PublicChatHistory_${Date.now()}.txt`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className={cn(
+                        "px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm bg-blue-600/20 text-blue-400 border-blue-500/30 hover:bg-blue-600/30",
+                        isLight && "bg-blue-50 text-blue-700 border-blue-200"
+                      )}
+                      title="Save Public Stream Chat History to local text file"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span className="hidden sm:inline">{t('save_history')}</span>
+                    </button>
+                  )}
 
-          {/* Voice Talk & FaceTime Calls (Enabled ONLY in Direct Messages & Group Chats) */}
-          {(activeChatType === 'direct' || activeChatType === 'group') ? (
-            <>
-              {/* Voice Talk Button */}
-              <button
-                onClick={() => handleStartCall('voice')}
-                className="px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 active:scale-95"
-                title={t('voice_talk')}
-              >
-                <Phone className="w-4 h-4" />
-                <span className="hidden sm:inline">{t('voice_talk')}</span>
-              </button>
+                  {/* Voice Talk & FaceTime Calls (Enabled ONLY in Direct Messages & Group Chats) */}
+                  {(activeChatType === 'direct' || activeChatType === 'group') ? (
+                    <>
+                      {/* Voice Talk Button */}
+                      <button
+                        onClick={() => handleStartCall('voice')}
+                        className="px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 active:scale-95"
+                        title={t('voice_talk')}
+                      >
+                        <Phone className="w-4 h-4" />
+                        <span className="hidden sm:inline">{t('voice_talk')}</span>
+                      </button>
 
-              {/* FaceTime Video Call Button */}
-              <button
-                onClick={() => handleStartCall('video')}
-                className="px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm bg-cyan-600 hover:bg-cyan-500 text-white border-cyan-500 active:scale-95"
-                title={t('face_time')}
-              >
-                <Video className="w-4 h-4" />
-                <span className="hidden sm:inline">{t('face_time')}</span>
-              </button>
-            </>
-          ) : (
-            <span
-              className={cn(
-                "hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border",
-                isLight ? "bg-slate-100 border-slate-200 text-slate-500" : "bg-slate-800 border-slate-700 text-slate-400"
-              )}
-              title="Voice Talk & FaceTime calls are available in Direct Messages and Group Chats"
-            >
-              <Phone className="w-3 h-3 text-emerald-400" />
-              {t('calls_in_dm_groups')}
-            </span>
-          )}
+                      {/* FaceTime Video Call Button */}
+                      <button
+                        onClick={() => handleStartCall('video')}
+                        className="px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm bg-cyan-600 hover:bg-cyan-500 text-white border-cyan-500 active:scale-95"
+                        title={t('face_time')}
+                      >
+                        <Video className="w-4 h-4" />
+                        <span className="hidden sm:inline">{t('face_time')}</span>
+                      </button>
+                    </>
+                  ) : (
+                    <span
+                      className={cn(
+                        "hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border",
+                        isLight ? "bg-slate-100 border-slate-200 text-slate-500" : "bg-slate-800 border-slate-700 text-slate-400"
+                      )}
+                      title="Voice Talk & FaceTime calls are available in Direct Messages and Group Chats"
+                    >
+                      <Phone className="w-3 h-3 text-emerald-400" />
+                      {t('calls_in_dm_groups')}
+                    </span>
+                  )}
 
-          {activeChatType === 'group' && (
-            <>
-              <button
-                onClick={() => setShowHamburgerDrawer(true)}
-                className={cn(
-                  "p-2 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500",
-                  isLight ? "bg-emerald-600" : "bg-emerald-600"
-                )}
-                title="Open Group Custom Hamburger Drawer & AI Customizer"
-              >
-                <Menu className="w-4 h-4" />
-                <span className="hidden lg:inline font-bold">{t('menu')}</span>
-              </button>
+                  {activeChatType === 'group' && (
+                    <>
+                      <button
+                        onClick={() => setShowHamburgerDrawer(true)}
+                        className={cn(
+                          "p-2 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500",
+                          isLight ? "bg-emerald-600" : "bg-emerald-600"
+                        )}
+                        title="Open Group Custom Hamburger Drawer & AI Customizer"
+                      >
+                        <Menu className="w-4 h-4" />
+                        <span className="hidden lg:inline font-bold">{t('menu')}</span>
+                      </button>
 
-              <button
-                onClick={() => setShowGroupSettings(true)}
-                className={cn(
-                  "px-3 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm",
-                  isLight ? "bg-white border-slate-300 hover:bg-slate-100 text-slate-700" : "bg-[#2A3942] border-slate-700 hover:bg-slate-700 text-slate-200"
-                )}
-                title="Group Settings & Members"
-              >
-                <Users className="w-4 h-4 text-emerald-400" />
-                <span className="hidden sm:inline">{t('settings')}</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold">
-                  {groupChatData?.members?.length || 1}
-                </span>
-              </button>
+                      <button
+                        onClick={() => setShowGroupSettings(true)}
+                        className={cn(
+                          "px-3 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm",
+                          isLight ? "bg-white border-slate-300 hover:bg-slate-100 text-slate-700" : "bg-[#2A3942] border-slate-700 hover:bg-slate-700 text-slate-200"
+                        )}
+                        title="Group Settings & Members"
+                      >
+                        <Users className="w-4 h-4 text-emerald-400" />
+                        <span className="hidden sm:inline">{t('settings')}</span>
+                        <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold">
+                          {groupChatData?.members?.length || 1}
+                        </span>
+                      </button>
 
-              <button
-                onClick={handleLeaveGroupChat}
-                className={cn(
-                  "px-3 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm text-red-400 hover:bg-red-500/10 border-red-500/30",
-                  isLight ? "bg-white" : "bg-[#2A3942]"
-                )}
-                title={t('leave_group')}
-              >
-                <LogOut className="w-4 h-4" />
-                <span className="hidden sm:inline">{t('leave_group')}</span>
-              </button>
-            </>
-          )}
+                      <button
+                        onClick={handleLeaveGroupChat}
+                        className={cn(
+                          "px-3 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm text-red-400 hover:bg-red-500/10 border-red-500/30",
+                          isLight ? "bg-white" : "bg-[#2A3942]"
+                        )}
+                        title={t('leave_group')}
+                      >
+                        <LogOut className="w-4 h-4" />
+                        <span className="hidden sm:inline">{t('leave_group')}</span>
+                      </button>
+                    </>
+                  )}
 
-          {activeChatType === 'direct' && (
-            <button
-              onClick={handleLeaveDirectChat}
-              className={cn(
-                "px-3 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm text-red-400 hover:bg-red-500/10 border-red-500/30",
-                isLight ? "bg-white" : "bg-[#2A3942]"
-              )}
-              title={t('leave_chat')}
-            >
-              <LogOut className="w-4 h-4" />
-              <span className="hidden sm:inline">{t('leave_chat')}</span>
-            </button>
-          )}
+                  {activeChatType === 'direct' && (
+                    <button
+                      onClick={handleLeaveDirectChat}
+                      className={cn(
+                        "px-3 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm text-red-400 hover:bg-red-500/10 border-red-500/30",
+                        isLight ? "bg-white" : "bg-[#2A3942]"
+                      )}
+                      title={t('leave_chat')}
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span className="hidden sm:inline">{t('leave_chat')}</span>
+                    </button>
+                  )}
 
-          {/* Auto-Translate Header Toggle Button */}
-          <button
-            onClick={() => {
-              const next = !isAutoTranslate;
-              setIsAutoTranslate(next);
-              showNotification(
-                next ? "Translator Mode Active 🌐" : "Translator Mode Disabled",
-                next ? `Incoming messages will automatically be translated into ${language.toUpperCase()}!` : "Manual translation remains available on every message.",
-                next ? "success" : "info"
+                  {/* Auto-Translate Header Toggle Button */}
+                  <button
+                    onClick={() => {
+                      const next = !isAutoTranslate;
+                      setIsAutoTranslate(next);
+                      showNotification(
+                        next ? "Translator Mode Active 🌐" : "Translator Mode Disabled",
+                        next ? `Incoming messages will automatically be translated into ${language.toUpperCase()}!` : "Manual translation remains available on every message.",
+                        next ? "success" : "info"
+                      );
+                    }}
+                    className={cn(
+                      "px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm active:scale-95",
+                      isAutoTranslate
+                        ? "bg-cyan-600 hover:bg-cyan-500 text-white border-cyan-400 ring-2 ring-cyan-400/50"
+                        : isLight ? "bg-white border-slate-300 hover:bg-slate-100 text-slate-700" : "bg-[#2A3942] border-slate-700 hover:bg-slate-700 text-slate-200"
+                    )}
+                    title="Toggle Auto-Translation Mode for chat stream"
+                  >
+                    <Globe className={cn("w-4 h-4", isAutoTranslate ? "animate-spin text-white" : "text-cyan-400")} />
+                    <span className="hidden sm:inline">{isAutoTranslate ? t('auto_translate_on') : t('auto_translate_off')}</span>
+                  </button>
+
+                  <LanguageSelector compact={true} />
+                </>
               );
-            }}
-            className={cn(
-              "px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm active:scale-95",
-              isAutoTranslate
-                ? "bg-cyan-600 hover:bg-cyan-500 text-white border-cyan-400 ring-2 ring-cyan-400/50"
-                : isLight ? "bg-white border-slate-300 hover:bg-slate-100 text-slate-700" : "bg-[#2A3942] border-slate-700 hover:bg-slate-700 text-slate-200"
-            )}
-            title="Toggle Auto-Translation Mode for chat stream"
-          >
-            <Globe className={cn("w-4 h-4", isAutoTranslate ? "animate-spin text-white" : "text-cyan-400")} />
-            <span className="hidden sm:inline">{isAutoTranslate ? t('auto_translate_on') : t('auto_translate_off')}</span>
-          </button>
+              return controls;
+            })()}
+          </div>
+          
+          <div className="xl:hidden relative">
+            <button
+              onClick={() => setActiveMenuId(activeMenuId === 'header_menu' ? null : 'header_menu')}
+              className={cn("p-2 rounded-xl transition-colors border", isLight ? "hover:bg-slate-200 border-slate-300" : "hover:bg-slate-800 border-slate-700")}
+            >
+              <MoreVertical className="w-5 h-5" />
+            </button>
+            {activeMenuId === 'header_menu' && (
+              <div className={cn(
+                "absolute right-0 top-full mt-2 w-64 rounded-xl shadow-xl border z-50 flex flex-col gap-2 p-3",
+                isLight ? "bg-white border-slate-200" : "bg-[#1E293B] border-slate-700"
+              )}>
+                {/* Per-Room Alert Toggle Button */}
+                  <button
+                    onClick={toggleMuteRoom}
+                    className={cn(
+                      "px-2.5 py-2 rounded-xl border flex items-center justify-between text-xs font-semibold transition-all shadow-sm w-full",
+                      !isRoomMuted
+                        ? (isLight ? "bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100" : "bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20")
+                        : (isLight ? "bg-red-50 border-red-300 text-red-700 hover:bg-red-100" : "bg-red-500/10 border-red-500/30 text-red-400 hover:bg-red-500/20")
+                    )}
+                  >
+                    <span>{!isRoomMuted ? t('alerts_on') : t('alerts_off')}</span>
+                    {!isRoomMuted ? <Bell className="w-4 h-4 text-emerald-400" /> : <BellOff className="w-4 h-4 text-red-400" />}
+                  </button>
 
-          <LanguageSelector compact={true} />
+                  {/* Save History for Public Chat */}
+                  {activeChatType === 'public' && (
+                    <button
+                      onClick={() => {
+                        let textDump = `=== WHAT'S UP CHAT PUBLIC STREAM HISTORY BACKUP ===\nSaved At: ${new Date().toLocaleString()}\n\n`;
+                        messages.forEach((m) => {
+                          textDump += `[${m.sender_name || m.sender_email || 'User'}]: ${m.text_content || ''}\n`;
+                        });
+                        const blob = new Blob([textDump], { type: 'text/plain;charset=utf-8' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `PublicChatHistory_${Date.now()}.txt`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        setActiveMenuId(null);
+                      }}
+                      className={cn(
+                        "px-2.5 py-2 rounded-xl border flex items-center justify-between text-xs font-bold transition-all shadow-sm bg-blue-600/20 text-blue-400 border-blue-500/30 hover:bg-blue-600/30 w-full",
+                        isLight && "bg-blue-50 text-blue-700 border-blue-200"
+                      )}
+                    >
+                      <span>{t('save_history')}</span>
+                      <Download className="w-4 h-4" />
+                    </button>
+                  )}
+
+                  {(activeChatType === 'direct' || activeChatType === 'group') && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => { handleStartCall('voice'); setActiveMenuId(null); }}
+                        className="px-2.5 py-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500"
+                      >
+                        <Phone className="w-4 h-4" />
+                        <span>Voice</span>
+                      </button>
+
+                      <button
+                        onClick={() => { handleStartCall('video'); setActiveMenuId(null); }}
+                        className="px-2.5 py-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-all shadow-sm bg-cyan-600 hover:bg-cyan-500 text-white border-cyan-500"
+                      >
+                        <Video className="w-4 h-4" />
+                        <span>Video</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {activeChatType === 'group' && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => { setShowHamburgerDrawer(true); setActiveMenuId(null); }}
+                        className={cn(
+                          "p-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500"
+                        )}
+                      >
+                        <Menu className="w-4 h-4" />
+                        <span>{t('menu')}</span>
+                      </button>
+
+                      <button
+                        onClick={() => { setShowGroupSettings(true); setActiveMenuId(null); }}
+                        className={cn(
+                          "px-3 py-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-all shadow-sm",
+                          isLight ? "bg-white border-slate-300 hover:bg-slate-100 text-slate-700" : "bg-[#2A3942] border-slate-700 hover:bg-slate-700 text-slate-200"
+                        )}
+                      >
+                        <Users className="w-4 h-4 text-emerald-400" />
+                        <span>{t('settings')}</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {activeChatType === 'group' && (
+                    <button
+                      onClick={() => { handleLeaveGroupChat(); setActiveMenuId(null); }}
+                      className={cn(
+                        "px-3 py-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-all shadow-sm text-red-400 hover:bg-red-500/10 border-red-500/30",
+                        isLight ? "bg-white" : "bg-[#2A3942]"
+                      )}
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>{t('leave_group')}</span>
+                    </button>
+                  )}
+
+                  {activeChatType === 'direct' && (
+                    <button
+                      onClick={() => { handleLeaveDirectChat(); setActiveMenuId(null); }}
+                      className={cn(
+                        "px-3 py-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-all shadow-sm text-red-400 hover:bg-red-500/10 border-red-500/30",
+                        isLight ? "bg-white" : "bg-[#2A3942]"
+                      )}
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>{t('leave_chat')}</span>
+                    </button>
+                  )}
+
+                  <div className="h-px w-full bg-slate-500/30 my-1"></div>
+
+                  <button
+                    onClick={() => {
+                      const next = !isAutoTranslate;
+                      setIsAutoTranslate(next);
+                      showNotification(
+                        next ? "Translator Mode Active 🌐" : "Translator Mode Disabled",
+                        next ? `Incoming messages will automatically be translated into ${language.toUpperCase()}!` : "Manual translation remains available on every message.",
+                        next ? "success" : "info"
+                      );
+                      setActiveMenuId(null);
+                    }}
+                    className={cn(
+                      "px-2.5 py-2 rounded-xl border flex items-center justify-between text-xs font-bold transition-all shadow-sm w-full",
+                      isAutoTranslate
+                        ? "bg-cyan-600 hover:bg-cyan-500 text-white border-cyan-400 ring-2 ring-cyan-400/50"
+                        : isLight ? "bg-white border-slate-300 hover:bg-slate-100 text-slate-700" : "bg-[#2A3942] border-slate-700 hover:bg-slate-700 text-slate-200"
+                    )}
+                  >
+                    <span>{isAutoTranslate ? t('auto_translate_on') : t('auto_translate_off')}</span>
+                    <Globe className={cn("w-4 h-4", isAutoTranslate ? "animate-spin text-white" : "text-cyan-400")} />
+                  </button>
+
+                  <div className="flex justify-center py-1">
+                    <LanguageSelector compact={false} />
+                  </div>
+              </div>
+            )}
+          </div>
 
           <button
             onClick={onToggleTheme}
@@ -1639,9 +1816,12 @@ export function ChatWindow({
                     (words.length > 40 || msg.text_content.length > 250) && "max-h-60 overflow-y-auto pr-1.5 scrollbar-thin"
                   )}>
                     {(() => {
-                      let textToShow = msg.text_content;
-                      if (isLongMessage && fullMessageModal !== msg.id) {
-                         textToShow = words.slice(0, 50).join(' ') + '...';
+                      let textToShow = (msg.id && translations[msg.id]) ? translations[msg.id] : msg.text_content;
+                      if (!textToShow) textToShow = "";
+                      const displayWords = textToShow.split(' ');
+                      const currentIsLong = displayWords.length > 50;
+                      if (currentIsLong && fullMessageModal !== msg.id) {
+                         textToShow = displayWords.slice(0, 50).join(' ') + '...';
                       }
                       
                       const rendered = textToShow.split(' ').map((word, idx) => {
@@ -1657,7 +1837,7 @@ export function ChatWindow({
                       return (
                         <>
                           {rendered}
-                          {isLongMessage && fullMessageModal !== msg.id && (
+                          {currentIsLong && fullMessageModal !== msg.id && (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -1674,39 +1854,8 @@ export function ChatWindow({
                   </div>
                 )}
 
-                {/* Translation Display */}
-                {msg.id && translations[msg.id] && (
-                  <div className="mt-2 p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 text-xs font-medium space-y-1 animate-in fade-in duration-200">
-                    <div className="flex items-center justify-between text-[10px] font-bold text-cyan-400 uppercase tracking-wider">
-                      <span className="flex items-center gap-1">
-                        <Globe className="w-3 h-3 text-cyan-400" />
-                        Translated ({language === 'ko' ? '한국어' : language === 'es' ? 'Español' : language === 'ja' ? '日本語' : language === 'zh' ? '中文' : language === 'fr' ? 'Français' : 'English'})
-                      </span>
-                      <button onClick={() => setTranslations(prev => { const copy = { ...prev }; delete copy[msg.id!]; return copy; })} className="hover:text-cyan-100">
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                    <div className="whitespace-pre-wrap">{translations[msg.id]}</div>
-                  </div>
-                )}
-
                 {/* Time & Delivery Check mark / Unread Sign & Quick Translate */}
                 <div className="flex items-center justify-end gap-1.5 mt-1 -mr-0.5">
-                  {msg.text_content && msg.id && (
-                    <button
-                      onClick={() => handleTranslateMessage(msg.id!, msg.text_content!)}
-                      disabled={translatingIds[msg.id]}
-                      className={cn(
-                        "text-[10px] font-semibold flex items-center gap-0.5 px-1.5 py-0.5 rounded transition-all mr-1",
-                        isMine ? "text-emerald-200/80 hover:bg-emerald-500/20" : "text-cyan-400 hover:bg-cyan-500/20"
-                      )}
-                      title="Translate this message"
-                    >
-                      <Globe className="w-3 h-3" />
-                      {translatingIds[msg.id] ? "Translating..." : "Translate"}
-                    </button>
-                  )}
-
                   <span className={cn("text-[10px]", isMine ? (isLight ? "text-emerald-800/70" : "text-emerald-200/60") : (isLight ? "text-slate-400" : "text-slate-500"))}>
                     {msg.created_at ? (msg.created_at.toDate ? format(msg.created_at.toDate(), 'h:mm a') : 'Just now') : 'Just now'}
                   </span>
@@ -1738,7 +1887,7 @@ export function ChatWindow({
 
               {/* Context Menu Trigger */}
               {msg.id && (
-                <div className="relative self-center mx-1 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="relative self-center mx-1 flex-shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
                   <button
                     onClick={() => setActiveMenuId(activeMenuId === msg.id ? null : msg.id!)}
                     className={cn("p-1.5 rounded-full transition-colors", isLight ? "hover:bg-slate-200 text-slate-500" : "hover:bg-slate-800 text-slate-400")}
@@ -1771,7 +1920,7 @@ export function ChatWindow({
                       >
                         <Trash2 className="w-4 h-4 opacity-70" /> Delete for me
                       </button>
-                      {(isMine || profile?.role === 'admin' || ['jaein8080@gmail.com', 'doowon.lee.32015@aaia.ntpc.edu.tw', 'dangdangdingding295@gmail.com', 'leo.noh.32012@aaia.ntpc.edu.tw'].includes(profile?.email || '') || (activeChatType === 'group' && (groupChatData?.creator_uid === profile?.uid || groupChatData?.member_roles?.[profile?.uid || ''] === 'owner' || groupChatData?.member_roles?.[profile?.uid || ''] === 'admin'))) && (
+                      {(isMine || profile?.role === 'admin' || (profile?.account_type === 'school' && profile?.school_role === 'teacher')) && (
                         <button
                           onClick={async () => {
                             if (confirm("Delete this message for everyone?")) {
@@ -2286,6 +2435,46 @@ export function ChatWindow({
             </div>
 
             <div className="p-5 space-y-6 overflow-y-auto flex-1">
+              {/* School Workspace Teacher Tools */}
+              {profile?.account_type === 'school' && profile?.school_role === 'teacher' && (
+                <div className="space-y-3">
+                  <div className="text-xs font-bold text-blue-400 uppercase tracking-wider flex items-center justify-between">
+                    <span>Teacher Tools</span>
+                    <span className="text-[10px] text-slate-400 font-normal">Classroom Only</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => showNotification('Attendance', 'Attendance tracking tool opened! (Placeholder for Student Check-In UI)', 'info')}
+                      className="p-3 rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 text-xs font-bold flex flex-col items-center justify-center gap-2 transition-all shadow-sm"
+                    >
+                      <span className="text-xl">📋</span>
+                      Take Attendance
+                    </button>
+                    <button
+                      onClick={() => showNotification('Random Picker', 'Wheel / Random Picker tool opened! (Placeholder for Randomizer UI)', 'info')}
+                      className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs font-bold flex flex-col items-center justify-center gap-2 transition-all shadow-sm"
+                    >
+                      <span className="text-xl">🎡</span>
+                      Spin Wheel
+                    </button>
+                    <button
+                      onClick={() => showNotification('Group Arranger', 'Group Arranger tool opened! (Placeholder for Gemini 3.5 AI grouping)', 'info')}
+                      className="p-3 rounded-xl border border-purple-500/30 bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 text-xs font-bold flex flex-col items-center justify-center gap-2 transition-all shadow-sm"
+                    >
+                      <span className="text-xl">👥</span>
+                      Group Arranger (AI)
+                    </button>
+                    <button
+                      onClick={() => showNotification('HW & Docs', 'Homework & Docs vault opened! (Placeholder for assignment view)', 'info')}
+                      className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-xs font-bold flex flex-col items-center justify-center gap-2 transition-all shadow-sm"
+                    >
+                      <span className="text-xl">📁</span>
+                      HW & Docs
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Sections List */}
               <div className="space-y-3">
                 <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center justify-between">
@@ -2547,6 +2736,34 @@ Return ONLY a strictly formatted valid JSON object without markdown fences or ex
           </div>
         </div>
       )}
+      
+      {/* Room QR/PIN Modal */}
+      {showRoomInfo && groupChatData?.permanent_id && (
+        <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/60 p-4">
+          <div className={cn("max-w-xs w-full rounded-2xl shadow-2xl p-6 relative flex flex-col items-center gap-4 animate-in fade-in zoom-in-95 duration-200", isLight ? "bg-white" : "bg-slate-900 border border-slate-700")}>
+            <button onClick={() => setShowRoomInfo(false)} className={cn("absolute top-3 right-3 p-1.5 rounded-full transition-colors", isLight ? "hover:bg-slate-200 text-slate-500" : "hover:bg-slate-800 text-slate-400")}>
+              <X className="w-5 h-5" />
+            </button>
+            <h2 className={cn("text-xl font-bold mt-2", isLight ? "text-slate-800" : "text-white")}>
+              {profile?.account_type === 'school' ? 'Classroom Invite' : 'Group Invite'}
+            </h2>
+            <p className={cn("text-center text-sm", isLight ? "text-slate-500" : "text-slate-400")}>
+              Share this code or PIN so others can easily join this room.
+            </p>
+            
+            <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 w-full flex flex-col items-center gap-2">
+              <p className="text-[10px] font-bold text-emerald-500 uppercase tracking-wider">Permanent PIN/ID</p>
+              <p className="font-mono text-2xl font-black tracking-widest text-emerald-400">{groupChatData.permanent_id}</p>
+            </div>
+            
+            <div className="w-48 h-48 bg-white p-2 rounded-2xl shadow-inner border border-slate-200">
+              <img src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${groupChatData.permanent_id}`} alt="QR Code" className="w-full h-full" />
+            </div>
+            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Scan to Join</p>
+          </div>
+        </div>
+      )}
+
       <CallManager
         profile={profile}
         activeCall={activeCall}

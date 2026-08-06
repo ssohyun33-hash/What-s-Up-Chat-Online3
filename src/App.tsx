@@ -3,14 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from './store/auth';
 import { AuthView } from './components/Auth';
 import { MainLayout } from './components/MainLayout';
-import { Loader2 } from 'lucide-react';
+import { Loader2, UserCircle2, GraduationCap } from 'lucide-react';
 
 export default function App() {
-  const { user, profile, loading, init } = useAuth();
+  const { user, profile, loading, init, updateProfileData } = useAuth();
+  const [selectingWorkspace, setSelectingWorkspace] = useState(true);
 
   useEffect(() => {
     init();
@@ -57,6 +58,91 @@ export default function App() {
               SUBMIT APPEAL TO ADMINS
             </button>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (selectingWorkspace && !profile.account_type) {
+    return (
+      <div className="min-h-screen bg-[#0F172A] flex items-center justify-center p-4">
+        <div className="max-w-2xl w-full space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+          <div className="text-center space-y-2">
+            <h1 className="text-3xl font-bold text-slate-100">Welcome, {profile.display_name}!</h1>
+            <p className="text-slate-400">Please choose how you want to use What's Up Chat today.</p>
+          </div>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <button
+              onClick={async () => {
+                await updateProfileData({ account_type: 'personal' });
+                setSelectingWorkspace(false);
+              }}
+              className="bg-[#1E293B] hover:bg-[#273549] border border-slate-700 hover:border-emerald-500/50 p-8 rounded-3xl flex flex-col items-center text-center gap-4 transition-all hover:scale-105 shadow-xl group"
+            >
+              <div className="w-20 h-20 rounded-2xl bg-emerald-500/10 flex items-center justify-center group-hover:bg-emerald-500/20 transition-colors">
+                <UserCircle2 className="w-10 h-10 text-emerald-400" />
+              </div>
+              <div>
+                <h3 className="text-xl font-bold text-slate-100 mb-2">Personal</h3>
+                <p className="text-sm text-slate-400">Chat with friends, join public communities, and explore features privately.</p>
+              </div>
+            </button>
+
+            <button
+              onClick={async () => {
+                await updateProfileData({ account_type: 'school' });
+                setSelectingWorkspace(false);
+              }}
+              className="bg-[#1E293B] hover:bg-[#273549] border border-slate-700 hover:border-blue-500/50 p-8 rounded-3xl flex flex-col items-center text-center gap-4 transition-all hover:scale-105 shadow-xl group"
+            >
+              <div className="w-20 h-20 rounded-2xl bg-blue-500/10 flex items-center justify-center group-hover:bg-blue-500/20 transition-colors">
+                <GraduationCap className="w-10 h-10 text-blue-400" />
+              </div>
+              <div>
+                <h3 className="text-xl font-bold text-slate-100 mb-2">School</h3>
+                <p className="text-sm text-slate-400">Classrooms, attendance tracking, groups, and educational tools.</p>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // If School is selected but no role is defined yet, ask for role
+  if (profile.account_type === 'school' && !profile.school_role) {
+    return (
+      <div className="min-h-screen bg-[#0F172A] flex items-center justify-center p-4">
+        <div className="max-w-xl w-full space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+          <div className="text-center space-y-2">
+            <h1 className="text-3xl font-bold text-slate-100">School Workspace</h1>
+            <p className="text-slate-400">Are you a Teacher or a Student?</p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <button
+              onClick={async () => {
+                await updateProfileData({ school_role: 'teacher' });
+              }}
+              className="bg-[#1E293B] hover:bg-slate-700 p-6 rounded-2xl border border-slate-700 text-slate-200 transition-colors font-bold text-lg"
+            >
+              👩‍🏫 Teacher
+            </button>
+            <button
+              onClick={async () => {
+                await updateProfileData({ school_role: 'student' });
+              }}
+              className="bg-[#1E293B] hover:bg-slate-700 p-6 rounded-2xl border border-slate-700 text-slate-200 transition-colors font-bold text-lg"
+            >
+              🎒 Student
+            </button>
+          </div>
+          <button 
+            onClick={async () => await updateProfileData({ account_type: 'personal' })}
+            className="w-full text-center text-sm text-slate-500 hover:text-slate-300 pt-4"
+          >
+            ← Back to Personal Workspace
+          </button>
         </div>
       </div>
     );

@@ -278,7 +278,8 @@ export function AdminDashboard({ isOpen, onClose, isLight }: AdminDashboardProps
         title: announceTitle.trim() || 'System Announcement',
         content: announceContent.trim(),
         created_at: serverTimestamp(),
-        created_by: profile.email
+        created_by: profile.email,
+        workspace: profile.account_type || 'personal'
       });
       showStatus(`Broadcast announcement published!`);
       setAnnounceTitle('');
@@ -301,7 +302,8 @@ export function AdminDashboard({ isOpen, onClose, isLight }: AdminDashboardProps
         sender_photo_url: 'https://api.dicebear.com/7.x/bottts/svg?seed=SystemNotice',
         text_content: systemMsgText.trim(),
         scan_status: 'approved',
-        created_at: serverTimestamp()
+        created_at: serverTimestamp(),
+        workspace: profile.account_type || 'personal'
       });
       showStatus("System Announcement posted to Public Stream!");
       setSystemMsgText('');

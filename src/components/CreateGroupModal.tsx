@@ -99,15 +99,23 @@ export function CreateGroupModal({ isOpen, onClose, isLight, onGroupCreated }: C
       const memberRoles: Record<string, "owner" | "admin" | "member"> = {
         [profile.uid]: 'owner'
       };
-
+      
       addedMembers.forEach(m => {
-        if (m.uid !== profile.uid) {
+        if (!memberRoles[m.uid]) {
           memberRoles[m.uid] = 'member';
         }
       });
 
+      // Generate 8-digit permanent ID
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+      let pid = '';
+      for (let i = 0; i < 8; i++) {
+        pid += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+
       const docRef = await addDoc(collection(db, 'group_chats'), {
-        group_id: Date.now().toString(),
+        group_id: `group_${Date.now()}_${Math.random().toString(36).substring(2,9)}`,
+        permanent_id: pid,
         group_name: groupName.trim(),
         group_icon_url: `https://api.dicebear.com/7.x/identicon/svg?seed=${encodeURIComponent(groupName)}`,
         creator_uid: profile.uid,
@@ -123,7 +131,8 @@ export function CreateGroupModal({ isOpen, onClose, isLight, onGroupCreated }: C
           { id: `sec_welcome_${Date.now()}`, title: '📢 Welcome & Rules', content: `Welcome to ${groupName.trim()}! Keep discussions respectful and enjoy chatting.` }
         ],
         created_at: serverTimestamp(),
-        last_updated: serverTimestamp()
+        last_updated: serverTimestamp(),
+        workspace: profile.account_type || 'personal'
       });
 
       setLoading(false);

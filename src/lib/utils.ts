@@ -10,6 +10,14 @@ export function normalizeAndFilterProfanity(input: string): string {
 
   let filtered = input;
 
+  // Preserve safe words that might be caught by the filter
+  const safeWords = ['시발점'];
+  const safeReplacements = safeWords.map((_, i) => `__SAFE_WORD_${i}__`);
+  
+  safeWords.forEach((word, i) => {
+    filtered = filtered.split(word).join(safeReplacements[i]);
+  });
+
   // List of regexes catching word evasions (with spaces, dots, asterisks, symbols, linebreaks between letters)
   const evasionRegexes = [
     // fuck, f u c k, f.u.c.k, f*ck, f_u_c_k, f-u-c-k, phuck, fck, fuk, fu ck
@@ -77,6 +85,10 @@ export function normalizeAndFilterProfanity(input: string): string {
       filtered = filtered.replace(badRegex, (match) => '#'.repeat(match.length));
     }
   }
+
+  safeWords.forEach((word, i) => {
+    filtered = filtered.split(safeReplacements[i]).join(word);
+  });
 
   return filtered;
 }

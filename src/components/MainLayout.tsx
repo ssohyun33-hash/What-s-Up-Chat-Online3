@@ -4,6 +4,8 @@ import { ChatWindow } from './ChatWindow';
 import { SettingsModal } from './SettingsModal';
 import { AdminDashboard } from './AdminDashboard';
 import { UserProfileDrawer } from './UserProfileDrawer';
+import { FeedbackHubModal } from './FeedbackHubModal';
+import { PatchNotesModal } from './PatchNotesModal';
 import { CreateGroupModal } from './CreateGroupModal';
 import { EmoticonMarketplaceModal } from './EmoticonMarketplaceModal';
 import { useAuth } from '../store/auth';
@@ -29,6 +31,7 @@ export function MainLayout() {
 
   // Modal open states
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isEmoticonsOpen, setIsEmoticonsOpen] = useState(false);
   const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
@@ -40,22 +43,62 @@ export function MainLayout() {
   const [latestAnnouncement, setLatestAnnouncement] = useState<{id: string, title: string, content: string} | null>(null);
   const [dismissedAnnouncements, setDismissedAnnouncements] = useState<Set<string>>(new Set());
 
+  // Apply custom app color
   useEffect(() => {
-    if (profile?.real_time_protection_enabled === false) return; // Note: Assuming real_time_protection_enabled also affects global announcements if it's the only toggle in settings. Or rather, in SettingsModal we had "Global Announcements" but it might have been tied to real_time_protection_enabled in the earlier edits. Actually, I didn't add a specific field for announcements. I'll just check if it's disabled. Oh wait, I didn't add a specific field for it, let's just make it default on and dismissible.
-    const q = query(collection(db, 'announcements'), orderBy('created_at', 'desc'), limit(1));
+    const root = document.documentElement;
+    const colors: Record<string, {400: string, 500: string, 600: string}> = {
+      emerald: { 400: '#34d399', 500: '#10b981', 600: '#059669' },
+      blue: { 400: '#60a5fa', 500: '#3b82f6', 600: '#2563eb' },
+      red: { 400: '#f87171', 500: '#ef4444', 600: '#dc2626' },
+      purple: { 400: '#c084fc', 500: '#a855f7', 600: '#9333ea' },
+      amber: { 400: '#fbbf24', 500: '#f59e0b', 600: '#d97706' },
+      pink: { 400: '#f472b6', 500: '#ec4899', 600: '#db2777' },
+      yellow: { 400: '#facc15', 500: '#eab308', 600: '#ca8a04' },
+    };
+    
+    const theme = profile?.app_color && colors[profile.app_color] ? colors[profile.app_color] : null;
+    
+    if (theme) {
+      root.style.setProperty('--app-color-400', theme[400]);
+      root.style.setProperty('--app-color-500', theme[500]);
+      root.style.setProperty('--app-color-600', theme[600]);
+    } else {
+      root.style.removeProperty('--app-color-400');
+      root.style.removeProperty('--app-color-500');
+      root.style.removeProperty('--app-color-600');
+    }
+  }, [profile?.app_color]);
+
+  useEffect(() => {
+    if (profile?.real_time_protection_enabled === false) return;
+    
+    // Query recent announcements sorted by created_at, then filter workspace client-side to avoid Firestore composite index requirement
+    const q = query(
+      collection(db, 'announcements'), 
+      orderBy('created_at', 'desc'), 
+      limit(10)
+    );
+    
+    const userWorkspace = profile?.account_type || 'personal';
+
     const unsub = onSnapshot(q, (snap) => {
       if (!snap.empty) {
-        const doc = snap.docs[0];
-        const data = doc.data();
-        if (!dismissedAnnouncements.has(doc.id)) {
-           setLatestAnnouncement({ id: doc.id, title: data.title, content: data.content });
+        const matchingDoc = snap.docs.find(doc => {
+          const data = doc.data();
+          const targetWorkspace = data.workspace || 'personal';
+          return targetWorkspace === userWorkspace;
+        });
+
+        if (matchingDoc && !dismissedAnnouncements.has(matchingDoc.id)) {
+          const data = matchingDoc.data();
+          setLatestAnnouncement({ id: matchingDoc.id, title: data.title, content: data.content });
         }
       }
     }, (err) => {
       console.warn("Announcements snapshot error caught:", err);
     });
     return unsub;
-  }, [profile?.real_time_protection_enabled, dismissedAnnouncements]);
+  }, [profile?.real_time_protection_enabled, dismissedAnnouncements, profile?.account_type]);
 
   const handleSelectPublic = () => {
     setActiveChatType('public');
@@ -107,14 +150,16 @@ export function MainLayout() {
       {/* Mobile Sidebar Overlay */}
       {isSidebarOpen && (
         <div 
-          className="md:hidden fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
+          className="md:hidden fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm transition-opacity"
           onClick={() => setIsSidebarOpen(false)}
         />
       )}
       
       <div className={cn(
-        "h-full z-50 transition-transform duration-300 absolute md:relative w-80 max-w-[80vw] flex-shrink-0",
-        isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
+        "fixed md:relative inset-y-0 left-0 h-full z-[70] md:z-auto transition-all duration-300 w-80 max-w-[80vw] md:max-w-none flex-shrink-0 md:shadow-none md:translate-x-0 md:opacity-100 md:visible md:pointer-events-auto",
+        isSidebarOpen 
+          ? "translate-x-0 shadow-2xl opacity-100 visible pointer-events-auto" 
+          : "-translate-x-full shadow-none opacity-0 invisible pointer-events-none"
       )}>
         <Sidebar
           isLight={isLight}
@@ -124,6 +169,7 @@ export function MainLayout() {
           onSelectDirect={handleSelectDirect}
           onSelectGroup={handleSelectGroup}
           onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenFeedback={() => setIsFeedbackOpen(true)}
           onOpenAdmin={() => setIsAdminOpen(true)}
           onOpenEmoticons={() => setIsEmoticonsOpen(true)}
           onOpenCreateGroup={() => setIsCreateGroupOpen(true)}
@@ -170,6 +216,14 @@ export function MainLayout() {
       </div>
 
       {/* Modals & Drawers */}
+      <PatchNotesModal isLight={isLight} />
+      
+      <FeedbackHubModal
+        isOpen={isFeedbackOpen}
+        onClose={() => setIsFeedbackOpen(false)}
+        isLight={isLight}
+      />
+
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}

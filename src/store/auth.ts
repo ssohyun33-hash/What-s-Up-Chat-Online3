@@ -63,6 +63,16 @@ export const useAuth = create<AuthState>((set, get) => ({
             const superAdminEmail = 'jaein8080@gmail.com';
             const adminEmails = [superAdminEmail, 'doowon.lee.32015@aaia.ntpc.edu.tw', 'dangdangdingding295@gmail.com', 'leo.noh.32012@aaia.ntpc.edu.tw'];
             const isAdmin = adminEmails.includes(user.email || '');
+            
+            // Generate 8-digit permanent ID
+            const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+            let pid = '';
+            for (let i = 0; i < 8; i++) {
+              pid += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+
+            const pendingAccountType = sessionStorage.getItem('pending_account_type') || undefined;
+
             const newUser: UserProfile = {
               uid: user.uid,
               email: user.email || '',
@@ -76,8 +86,14 @@ export const useAuth = create<AuthState>((set, get) => ({
               real_time_protection_enabled: true,
               global_announcements_enabled: true,
               is_banned: false,
+              permanent_id: pid,
+              account_type: pendingAccountType as any,
               created_at: serverTimestamp(),
             };
+            
+            // Clean up session storage
+            sessionStorage.removeItem('pending_account_type');
+
             try {
               await setDoc(userRef, newUser);
             } catch (e) {

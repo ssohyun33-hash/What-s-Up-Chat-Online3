@@ -9,7 +9,7 @@ export interface UserProfile {
   role: Role;
   gems_balance: number;
   language_preference: string;
-  theme_preference: "dark" | "light";
+  theme_preference: "dark" | "light" | string;
   real_time_protection_enabled: boolean;
   global_announcements_enabled: boolean;
   is_banned: boolean;
@@ -17,6 +17,12 @@ export interface UserProfile {
   is_verified?: boolean;
   warnings?: number;
   purchased_emoticons?: string[];
+  permanent_id?: string; // 8 digit mixed letters and numbers
+  account_type?: "personal" | "school";
+  school_role?: "teacher" | "student";
+  friends?: string[];
+  app_color?: string;
+  embed_code?: string;
   created_at?: any;
 }
 
@@ -50,6 +56,7 @@ export interface DirectChat {
   last_message?: string;
   last_updated?: any;
   unread?: boolean;
+  workspace?: "personal" | "school";
 }
 
 export interface HostElection {
@@ -62,6 +69,7 @@ export interface HostElection {
 export interface GroupChat {
   id: string;
   group_id: string;
+  permanent_id?: string; // 8 digit mixed code for group
   group_name: string;
   group_icon_url?: string;
   creator_uid: string;
@@ -81,6 +89,7 @@ export interface GroupChat {
   host_election?: HostElection;
   last_message?: string;
   last_updated?: any;
+  workspace?: "personal" | "school";
 }
 
 export interface FriendRequest {
@@ -94,6 +103,7 @@ export interface FriendRequest {
   receiver_email: string;
   status: "pending" | "accepted" | "declined" | "blocked";
   updated_at?: any;
+  workspace?: "personal" | "school";
 }
 
 export interface EmoticonItem {
