@@ -146,8 +146,14 @@ export const useAuth = create<AuthState>((set, get) => ({
       }
     }
 
-    const userRef = doc(db, 'users', user.uid);
-    await updateDoc(userRef, cleanedData);
+    if (!profile.is_guest && auth.currentUser) {
+      try {
+        const userRef = doc(db, 'users', user.uid);
+        await setDoc(userRef, cleanedData, { merge: true });
+      } catch (e) {
+        console.warn("Failed to sync user profile update to Firestore:", e);
+      }
+    }
 
     const updated = { ...profile, ...cleanedData };
     if (updated.role === 'admin' || user.email === 'jaein8080@gmail.com' || user.email === 'doowon.lee.32015@aaia.ntpc.edu.tw' || user.email === 'dangdangdingding295@gmail.com' || user.email === 'leo.noh.32012@aaia.ntpc.edu.tw') {

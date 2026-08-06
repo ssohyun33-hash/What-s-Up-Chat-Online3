@@ -75,10 +75,15 @@ export default function App() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <button
               onClick={async () => {
-                await updateProfileData({ account_type: 'personal' });
-                setSelectingWorkspace(false);
+                try {
+                  await updateProfileData({ account_type: 'personal' });
+                } catch (e) {
+                  console.error("Workspace selection error:", e);
+                } finally {
+                  setSelectingWorkspace(false);
+                }
               }}
-              className="bg-[#1E293B] hover:bg-[#273549] border border-slate-700 hover:border-emerald-500/50 p-8 rounded-3xl flex flex-col items-center text-center gap-4 transition-all hover:scale-105 shadow-xl group"
+              className="bg-[#1E293B] hover:bg-[#273549] border border-slate-700 hover:border-emerald-500/50 p-8 rounded-3xl flex flex-col items-center text-center gap-4 transition-all hover:scale-105 shadow-xl group cursor-pointer"
             >
               <div className="w-20 h-20 rounded-2xl bg-emerald-500/10 flex items-center justify-center group-hover:bg-emerald-500/20 transition-colors">
                 <UserCircle2 className="w-10 h-10 text-emerald-400" />
@@ -91,10 +96,15 @@ export default function App() {
 
             <button
               onClick={async () => {
-                await updateProfileData({ account_type: 'school' });
-                setSelectingWorkspace(false);
+                try {
+                  await updateProfileData({ account_type: 'school' });
+                } catch (e) {
+                  console.error("Workspace selection error:", e);
+                } finally {
+                  setSelectingWorkspace(false);
+                }
               }}
-              className="bg-[#1E293B] hover:bg-[#273549] border border-slate-700 hover:border-blue-500/50 p-8 rounded-3xl flex flex-col items-center text-center gap-4 transition-all hover:scale-105 shadow-xl group"
+              className="bg-[#1E293B] hover:bg-[#273549] border border-slate-700 hover:border-blue-500/50 p-8 rounded-3xl flex flex-col items-center text-center gap-4 transition-all hover:scale-105 shadow-xl group cursor-pointer"
             >
               <div className="w-20 h-20 rounded-2xl bg-blue-500/10 flex items-center justify-center group-hover:bg-blue-500/20 transition-colors">
                 <GraduationCap className="w-10 h-10 text-blue-400" />
@@ -122,24 +132,38 @@ export default function App() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <button
               onClick={async () => {
-                await updateProfileData({ school_role: 'teacher' });
+                try {
+                  await updateProfileData({ school_role: 'teacher' });
+                } catch (e) {
+                  console.error(e);
+                }
               }}
-              className="bg-[#1E293B] hover:bg-slate-700 p-6 rounded-2xl border border-slate-700 text-slate-200 transition-colors font-bold text-lg"
+              className="bg-[#1E293B] hover:bg-slate-700 p-6 rounded-2xl border border-slate-700 text-slate-200 transition-colors font-bold text-lg cursor-pointer"
             >
               👩‍🏫 Teacher
             </button>
             <button
               onClick={async () => {
-                await updateProfileData({ school_role: 'student' });
+                try {
+                  await updateProfileData({ school_role: 'student' });
+                } catch (e) {
+                  console.error(e);
+                }
               }}
-              className="bg-[#1E293B] hover:bg-slate-700 p-6 rounded-2xl border border-slate-700 text-slate-200 transition-colors font-bold text-lg"
+              className="bg-[#1E293B] hover:bg-slate-700 p-6 rounded-2xl border border-slate-700 text-slate-200 transition-colors font-bold text-lg cursor-pointer"
             >
               🎒 Student
             </button>
           </div>
           <button 
-            onClick={async () => await updateProfileData({ account_type: 'personal' })}
-            className="w-full text-center text-sm text-slate-500 hover:text-slate-300 pt-4"
+            onClick={async () => {
+              try {
+                await updateProfileData({ account_type: 'personal' });
+              } catch (e) {
+                console.error(e);
+              }
+            }}
+            className="w-full text-center text-sm text-slate-500 hover:text-slate-300 pt-4 cursor-pointer"
           >
             ← Back to Personal Workspace
           </button>
